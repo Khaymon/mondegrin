@@ -1,4 +1,3 @@
-import sys
 import tempfile
 import unittest
 from importlib.util import find_spec
@@ -25,14 +24,23 @@ class ConfigTests(unittest.TestCase):
         self.assertIsInstance(aspect, NonSpeechRatio)
         self.assertEqual(aspect.quantiles, [0.8])
 
-    def test_missing_extra_has_install_hint(self):
-        with patch.dict(sys.modules, silero_vad=None), self.assertRaisesRegex(ValueError, "uv sync --extra vad"):
+    def assert_missing_dependency_hint(self, missing):
+        original_import = __import__
+
+        def import_without_dependency(name, *args, **kwargs):
+            if name == missing:
+                raise ModuleNotFoundError(name, name=name)
+            return original_import(name, *args, **kwargs)
+
+        with patch("builtins.__import__", import_without_dependency), self.assertRaisesRegex(ValueError, "uv sync --extra vad"):
             load_aspects(self.path)
+
+    def test_missing_extra_has_install_hint(self):
+        self.assert_missing_dependency_hint("silero_vad")
 
     @unittest.skipUnless(find_spec("silero_vad"), "requires Silero to simulate a partial install")
     def test_silero_without_resampler_has_install_hint(self):
-        with patch.dict(sys.modules, {"scipy.signal": None}), self.assertRaisesRegex(ValueError, "uv sync --extra vad"):
-            load_aspects(self.path)
+        self.assert_missing_dependency_hint("scipy.signal")
 
 
 class IntervalTests(unittest.TestCase):
