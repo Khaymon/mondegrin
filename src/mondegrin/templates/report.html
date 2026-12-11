@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASR analysis · {{ name }}</title>
+  <style>{% include "report.css" %}</style>
+</head>
+<body>
+{% macro rate(value) %}{{ "%.2f%%"|format(100 * value) if value is not none else "—" }}{% endmacro %}
+<main>
+  <header><span>ASR analysis</span><span>{{ name }}</span></header>
+  <h1>Word error rate analysis</h1>
+  {% if findings %}
+    <h2>Groups with higher WER</h2>
+    <ol>{% for index, group_index, title, label, size in findings %}
+      <li><a href="#aspect-{{ index }}-group-{{ group_index }}">{{ title }} · {{ label }}</a> ({{ size }} recordings)</li>
+    {% endfor %}</ol>
+  {% endif %}
+  {% if results|length > 1 %}
+    <nav class="tabs aspect-tabs" aria-label="Analyzed aspects">
+      {% for title, result in results %}
+        <a id="tab-{{ loop.index }}" href="#aspect-{{ loop.index }}">{{ title }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+  {% for title, result in results %}
+  <section id="aspect-{{ loop.index }}">
+    <h2>{{ title }}</h2>
+    <p>{{ result.rule }}</p>
+    {% if not result.confidence %}
+      <p>Insufficient data for the test. Each side needs at least {{ minimum }} recordings.</p>
+    {% elif not result.problems %}
+      <p>No group had a significantly higher WER than the remaining recordings.</p>
+    {% endif %}
+    <div class="scroll"><table class="metrics">
+      <thead><tr><th>Group</th><th>WER</th><th>Recordings</th><th>Reference words</th><th>Errors</th></tr></thead>
+      <tbody>{% for label, g in result.groups.items() %}
+        <tr><th scope="row">{{ label }}</th><td>{{ rate(g.wer) }}</td>
+        <td>{{ g.records|length }}</td><td>{{ g.words }}</td><td>{{ g.errors }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% if result.tests %}
+    <h3>Comparison with the remaining recordings</h3>
+    <div class="scroll"><table class="metrics">
+      <thead><tr><th>Group</th><th>Other recordings</th><th>WER of other recordings</th><th>Difference (pp)</th><th>Confidence interval (pp)</th></tr></thead>
+      <tbody>{% for test in result.tests %}
+        <tr><th scope="row">{{ test.label }}</th><td>{{ test.other_size }}</td><td>{{ rate(test.other_wer) }}</td>
+        <td>{{ "%+.2f"|format(100 * test.difference) if test.difference is not none else "—" }}</td>
+        <td>{{ "[%+.2f, %+.2f]"|format(100 * test.interval[0], 100 * test.interval[1]) if test.interval is not none else "Insufficient data" }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+    {% if result.confidence %}
+      <p>Confidence level: {{ rate(result.confidence) }}.
+      {% if result.repetitions > 5000 %}A Bonferroni correction applies to comparisons within this aspect.{% endif %}</p>
+    {% endif %}
+    <details><summary>How the results were calculated</summary>
+      <p>Group WER is the total number of substitutions, deletions, and insertions divided by the number of reference words.
+      The difference is the group WER minus the pooled WER of the remaining recordings, in percentage points.
+      Each side needs at least {{ minimum }} recordings. Empty references excluded: {{ excluded }}.
+      {% if result.repetitions %}Two-sided percentile bootstrap over independent recordings,
+      with {{ result.repetitions }} resamples and fixed group assignments.{% endif %}</p>
+    </details>
+    <h3>Error examples by group</h3>
+    {% set aspect_id = loop.index %}
+    <nav class="tabs group-tabs" aria-label="{{ title }} example groups">
+      {% for label in result.groups %}
+        <a id="tab-{{ aspect_id }}-group-{{ loop.index }}" href="#aspect-{{ aspect_id }}-group-{{ loop.index }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% for label, group in result.groups.items() %}
+      <div class="group-examples" id="aspect-{{ aspect_id }}-group-{{ loop.index }}">
+        <p>{{ label }} · Errors: {{ group.errors }}</p>
+        {% include "examples.html" %}
+      </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</main>
+<script>{% include "aspect-tabs.js" %}</script>
+</body>
+</html>

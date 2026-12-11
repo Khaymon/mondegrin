@@ -1,0 +1,7 @@
+aspects:
+  - name: reference_length
+    quantiles: [0.2]
+  - name: audio_length
+    quantiles: [0.2]
+  - name: words_per_second
+    quantiles: [0.2, 0.8]

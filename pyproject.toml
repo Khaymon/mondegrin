@@ -1,0 +1,22 @@
+[project]
+name = "mondegrin"
+version = "0.1.0"
+description = "Analyze ASR errors across groups of recordings"
+readme = "README.md"
+authors = [
+    { name = "Viktor Khaymonenko", email = "khaymonenko@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "jinja2>=3.1",
+    "pydantic>=2,<3",
+    "pyyaml>=6,<7",
+    "soundfile>=0.13,<1",
+]
+
+[project.scripts]
+mondegrin = "mondegrin:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
