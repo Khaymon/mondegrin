@@ -2,6 +2,7 @@
 
 import math
 from abc import ABC, abstractmethod
+from collections import Counter
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +13,11 @@ from .analysis import Record
 class Partition(BaseModel):
     rule: str
     groups: dict[str, list[Record]] = Field(min_length=1)
+
+    def check_membership(self, records: list[Record]) -> None:
+        assigned = Counter(r.line for group in self.groups.values() for r in group)
+        if assigned != Counter(r.line for r in records):
+            raise ValueError("Разбиение должно включать каждую входную запись ровно один раз.")
 
 
 class Aspect(BaseModel, ABC):

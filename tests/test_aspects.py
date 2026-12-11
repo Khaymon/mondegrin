@@ -55,3 +55,9 @@ class AspectTests(unittest.TestCase):
                     path.write_text(body)
                     with self.assertRaisesRegex(ValueError, hint):
                         load_aspects(path)
+
+    def test_partition_must_cover_each_input_once(self):
+        a, b = record(1, 2), record(2, 1)
+        for groups in ({"A": [a]}, {"A": [a], "B": [a]}, {"A": [a, b, record(3, 1)]}):
+            with self.subTest(groups=groups), self.assertRaises(ValueError):
+                Partition(rule="test", groups=groups).check_membership([a, b])

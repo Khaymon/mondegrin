@@ -2,28 +2,9 @@ import base64
 import random
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
-from pydantic import BaseModel
 
-from .analysis import align, totals, words
-
-
-class Group(BaseModel):
-    label: str
-    recordings: int
-    words: int
-    errors: int
-    wer: float | None
-
-
-def summarize(label, records):
-    errors, length = totals(records)
-    return Group(
-        label=label,
-        recordings=len(records),
-        words=length,
-        errors=errors,
-        wer=errors / length if length else None,
-    )
+from .analysis import align, words
+from .comparison import AspectResult
 
 
 def examples(group):
@@ -39,20 +20,13 @@ def examples(group):
         }
 
 
-def render(name, comparison, excluded, q, minimum):
-    cutoff, short, long, interval = comparison
-    groups = [summarize("Короткие", short), summarize("Более длинные", long)]
-    difference = groups[0].wer - groups[1].wer if short and long else None
-    outcome = "insufficient"
-    if interval is not None:
-        low, high = interval
-        if low > 0:
-            outcome = "short"
-        elif high < 0:
-            outcome = "long"
-        else:
-            outcome = "inconclusive"
-
+def render(name: str, results: list[tuple[str, AspectResult]], excluded: int, minimum: int) -> str:
+    findings = [
+        (index, title, label, len(result.groups[label].records))
+        for index, (title, result) in enumerate(results, start=1)
+        for label in result.problems
+    ]
+    findings.sort(key=lambda finding: finding[3], reverse=True)
     env = Environment(
         loader=PackageLoader("mondegrin", "templates"),
         autoescape=select_autoescape(("html",)),
@@ -61,7 +35,6 @@ def render(name, comparison, excluded, q, minimum):
         lstrip_blocks=True,
     )
     return env.get_template("report.html").render(
-        name=name, groups=groups, difference=difference, interval=interval, outcome=outcome,
-        examples=examples(long if outcome == "long" else short), cutoff=cutoff,
-        quantile=q, minimum=minimum, excluded=excluded,
+        name=name, results=results, findings=findings, examples=examples,
+        minimum=minimum, excluded=excluded,
     )

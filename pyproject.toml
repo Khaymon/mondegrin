@@ -1,7 +1,7 @@
 [project]
 name = "mondegrin"
 version = "0.1.0"
-description = "Analyze ASR errors by utterance length"
+description = "Analyze ASR errors across groups of recordings"
 readme = "README.md"
 authors = [
     { name = "Viktor Khaymonenko", email = "khaymonenko@gmail.com" }

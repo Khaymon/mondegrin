@@ -1,0 +1,23 @@
+{% for item in examples(result.groups[label].records) %}
+  <article>
+    <div class="clip">
+      <div><h3>{{ item.record.audio.name }}</h3><small>Строка {{ item.record.line }}</small></div>
+      <audio controls preload="none" aria-label="Запись {{ item.record.audio.name }}" src="{{ item.audio_url }}"></audio>
+    </div>
+    <div class="scroll"><table class="alignment" aria-label="Выравнивание слов">
+      {% for label in ["Эталон", "Предсказание"] %}
+        {% set row = loop.index0 %}
+        <tr><th scope="row">{{ label }}</th>
+        {% for pair in item.edits %}
+          {% set word = pair[row] %}
+          <td>{% if word is none %}<span class="gap">—</span>{% elif pair[0] == pair[1] %}{{ word }}{% elif row == 0 %}<del>{{ word }}</del>{% else %}<ins>{{ word }}</ins>{% endif %}</td>
+        {% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+    <details><summary>Исходные тексты</summary>
+      <p>Эталон: {{ item.record.reference }}<br>Предсказание: {{ item.record.prediction }}</p>
+    </details>
+  </article>
+{% else %}
+  <p>В этой группе нет реплик с ошибками.</p>
+{% endfor %}

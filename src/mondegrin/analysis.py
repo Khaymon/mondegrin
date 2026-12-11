@@ -1,7 +1,6 @@
 """Word alignment and corpus-level WER comparisons."""
 
 import json
-import math
 import random
 import unicodedata
 import wave
@@ -118,17 +117,3 @@ def bootstrap_rates(group, rng, repetitions):
             length += k * n
             draws -= k
         yield errors / length
-
-
-def compare(records, q, minimum):
-    lengths = sorted(r.length for r in records)
-    cutoff = lengths[math.ceil(q * len(lengths)) - 1] if lengths else None
-    short = [r for r in records if r.length <= cutoff]
-    long = [r for r in records if r.length > cutoff]
-    interval = None
-    if min(len(short), len(long)) >= minimum:
-        rng = random.Random(42)
-        differences = sorted(a - b for a, b in zip(
-            bootstrap_rates(short, rng, 5000), bootstrap_rates(long, rng, 5000)))
-        interval = differences[124], differences[4875]
-    return cutoff, short, long, interval
