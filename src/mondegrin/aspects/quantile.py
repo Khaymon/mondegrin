@@ -12,7 +12,6 @@ from .base import Aspect, Partition
 
 
 class QuantileAspect(Aspect):
-    symbol: ClassVar[str] = "L"
     description: ClassVar[str]
     quantiles: list[Annotated[float, Field(gt=0, lt=1)]] = Field(
         default_factory=lambda: [0.25], min_length=1
@@ -30,10 +29,9 @@ class QuantileAspect(Aspect):
         """Measure one recording in the units given by the aspect description."""
 
     def group(self, records: list[Record]) -> Partition:
-        boundaries = [f"Q({q})" for q in self.quantiles]
-        labels = [f"{self.symbol} ≤ {boundaries[0]}"]
-        labels.extend(f"{low} < {self.symbol} ≤ {high}" for low, high in pairwise(boundaries))
-        labels.append(f"{self.symbol} > {boundaries[-1]}")
+        boundaries = [f"Q({q})" for q in (0, *self.quantiles, 1)]
+        labels = [f"[{boundaries[0]}, {boundaries[1]}]"]
+        labels.extend(f"({low}, {high}]" for low, high in pairwise(boundaries[1:]))
         groups = {label: [] for label in labels}
         if not records:
             return Partition(rule="No recordings available to calculate quantiles.", groups=groups)
@@ -46,5 +44,8 @@ class QuantileAspect(Aspect):
             group_index = bisect_left(cutoffs, value)
             groups[labels[group_index]].append(record)
 
-        thresholds = ", ".join(f"{name} = {n}" for name, n in zip(boundaries, cutoffs))
+        thresholds = ", ".join(
+            f"{name} = {cutoff}"
+            for name, cutoff in zip(boundaries, [ordered[0], *cutoffs, ordered[-1]])
+        )
         return Partition(rule=f"{self.description} {thresholds}.", groups=groups)

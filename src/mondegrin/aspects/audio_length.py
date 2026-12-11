@@ -16,7 +16,7 @@ def duration_seconds(record: Record) -> Fraction:
 
 class AudioLength(QuantileAspect):
     title = "Audio length"
-    description = "L is the duration of the recording in seconds."
+    description = "Audio duration is measured in seconds."
 
     def measure(self, record: Record) -> float:
         return float(duration_seconds(record))

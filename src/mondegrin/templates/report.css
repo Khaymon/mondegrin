@@ -36,3 +36,27 @@ audio { max-width: 100%; }
 del, ins { border-radius: .2rem; padding: .1rem .25rem; }
 del { background: #fbe0da; color: #852d25; }
 ins { background: #daf2e4; color: #175f40; }
+.tabs {
+  display: flex;
+  gap: .25rem;
+  overflow-x: auto;
+  margin-top: 1rem;
+  padding: .35rem;
+  background: #f7f8f5;
+  border-bottom: 1px solid #cbd6d1;
+}
+.tabs a {
+  flex: none;
+  padding: .45rem .8rem;
+  color: #23645c;
+  text-decoration: none;
+  border-radius: .35rem;
+}
+.tabs a:hover { background: #e7f0eb; }
+.tabs a[aria-selected="true"] { background: #23645c; color: white; }
+.tabs a:focus-visible { outline: 2px solid #172e49; outline-offset: 2px; }
+.aspect-tabs, .group-tabs { position: sticky; top: 0; z-index: 1; }
+.aspect-tabs { z-index: 2; }
+.aspect-tabs ~ section .group-tabs { top: 3.25rem; }
+[role="tabpanel"] { scroll-margin-top: 4rem; }
+.aspect-tabs ~ section .group-examples { scroll-margin-top: 7rem; }

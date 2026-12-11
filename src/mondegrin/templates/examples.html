@@ -1,4 +1,4 @@
-{% for item in examples(result.groups[label].records) %}
+{% for item in examples(group.records) %}
   <article>
     <div class="clip">
       <div><h3>{{ item.record.audio.name }}</h3><small>Line {{ item.record.line }}</small></div>

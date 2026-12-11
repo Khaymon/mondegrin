@@ -11,18 +11,18 @@
 <main>
   <header><span>ASR analysis</span><span>{{ name }}</span></header>
   <h1>Word error rate analysis</h1>
-  {% if results|length > 1 %}
-    <nav aria-label="Analyzed aspects">
-      {% for title, result in results %}
-        <a href="#aspect-{{ loop.index }}">{{ title }}</a>{% if not loop.last %} · {% endif %}
-      {% endfor %}
-    </nav>
-  {% endif %}
   {% if findings %}
     <h2>Groups with higher WER</h2>
-    <ol>{% for index, title, label, size in findings %}
-      <li><a href="#aspect-{{ index }}">{{ title }} · {{ label }}</a> ({{ size }} recordings)</li>
+    <ol>{% for index, group_index, title, label, size in findings %}
+      <li><a href="#aspect-{{ index }}-group-{{ group_index }}">{{ title }} · {{ label }}</a> ({{ size }} recordings)</li>
     {% endfor %}</ol>
+  {% endif %}
+  {% if results|length > 1 %}
+    <nav class="tabs aspect-tabs" aria-label="Analyzed aspects">
+      {% for title, result in results %}
+        <a id="tab-{{ loop.index }}" href="#aspect-{{ loop.index }}">{{ title }}</a>
+      {% endfor %}
+    </nav>
   {% endif %}
   {% for title, result in results %}
   <section id="aspect-{{ loop.index }}">
@@ -62,12 +62,22 @@
       {% if result.repetitions %}Two-sided percentile bootstrap over independent recordings,
       with {{ result.repetitions }} resamples and fixed group assignments.{% endif %}</p>
     </details>
-    {% for label in result.problems or [result.groups|first] %}
-      <h3>{{ title }} · Error examples · {{ label }}</h3>
-      {% include "examples.html" %}
+    <h3>Error examples by group</h3>
+    {% set aspect_id = loop.index %}
+    <nav class="tabs group-tabs" aria-label="{{ title }} example groups">
+      {% for label in result.groups %}
+        <a id="tab-{{ aspect_id }}-group-{{ loop.index }}" href="#aspect-{{ aspect_id }}-group-{{ loop.index }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% for label, group in result.groups.items() %}
+      <div class="group-examples" id="aspect-{{ aspect_id }}-group-{{ loop.index }}">
+        <p>{{ label }} · Errors: {{ group.errors }}</p>
+        {% include "examples.html" %}
+      </div>
     {% endfor %}
   </section>
   {% endfor %}
 </main>
+<script>{% include "aspect-tabs.js" %}</script>
 </body>
 </html>

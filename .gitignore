@@ -7,3 +7,12 @@ dist/
 
 # Virtual environments
 .venv/
+
+# Local datasets and generated reports
+/data/
+/report.html
+
+# Local development caches and scratch files
+/.superpowers/
+.pytest_cache/
+.ruff_cache/

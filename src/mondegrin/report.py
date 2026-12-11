@@ -22,11 +22,12 @@ def examples(group):
 
 def render(name: str, results: list[tuple[str, AspectResult]], excluded: int, minimum: int) -> str:
     findings = [
-        (index, title, label, len(result.groups[label].records))
+        (index, group_index, title, label, len(group.records))
         for index, (title, result) in enumerate(results, start=1)
-        for label in result.problems
+        for group_index, (label, group) in enumerate(result.groups.items(), start=1)
+        if label in result.problems
     ]
-    findings.sort(key=lambda finding: finding[3], reverse=True)
+    findings.sort(key=lambda finding: finding[-1], reverse=True)
     env = Environment(
         loader=PackageLoader("mondegrin", "templates"),
         autoescape=select_autoescape(("html",)),

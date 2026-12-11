@@ -79,7 +79,7 @@ class ReportTests(unittest.TestCase):
             html = self.run_cli("--config", self.cfg)
             self.assertEqual(html, self.run_cli("--config", self.cfg))
         before, sections = html.split('<section id="aspect-1"', 1)
-        self.assertLess(before.index("L ≤ Q(0.25)"), before.index("Group 0"))
+        self.assertLess(before.index("[Q(0), Q(0.25)]"), before.index("Group 0"))
         self.assertLess(sections.index("Lines &lt;test&gt;"), sections.index("Reference length"))
         self.assertIn("98.33%", html)
         self.assertEqual(html.count("<audio "), 20)
@@ -90,10 +90,23 @@ class ReportTests(unittest.TestCase):
         encoded = re.search(r'data:audio/wav;base64,([^"]+)', self.out.read_text())[1]
         self.assertEqual(base64.b64decode(encoded), data)
 
-    def test_insufficient_data_still_shows_first_group_examples(self):
-        html = self.run_cli("--min-group-size", "50")
-        self.assertIn("Insufficient data", html)
-        self.assertEqual(html.count("<audio "), 10)
+    def test_all_groups_have_examples_even_without_a_significant_difference(self):
+        rows = [dict(audio="clip.wav", reference=text, prediction="")
+                for text in ["one", "two words", "three whole words"] for _ in range(12)]
+        self.data.write_text("\n".join(map(json.dumps, rows)))
+        for minimum in ("10", "50"):
+            with self.subTest(minimum=minimum):
+                html = self.run_cli("--quantiles", "0.2", "0.6", "--min-group-size", minimum)
+                panel_ids = re.findall(r'<a id="tab-1-group-\d+" href="#([^"]+)"', html)
+                self.assertEqual(len(set(panel_ids)), 3)
+                for panel_id in panel_ids:
+                    self.assertIn(f'<div class="group-examples" id="{panel_id}">', html)
+                groups = html.split('<div class="group-examples"')[1:]
+                self.assertEqual(len(groups), 3)
+                for i, group in enumerate(groups):
+                    lines = [int(n) for n in re.findall(r"<small>Line (\d+)</small>", group)]
+                    self.assertEqual(len(set(lines)), 10)
+                    self.assertTrue(all(12 * i < n <= 12 * (i + 1) for n in lines))
 
     def test_binary_examples_come_from_worse_second_group(self):
         rows = [(("yes", "yes") if i < 10 else ("two words", "")) for i in range(40)]

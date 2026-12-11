@@ -5,8 +5,7 @@ from .quantile import QuantileAspect
 
 class WordsPerSecond(QuantileAspect):
     title = "Words per second"
-    symbol = "R"
-    description = "R is the number of reference words per second of audio, including pauses."
+    description = "Reference words per second of audio, including pauses."
 
     def measure(self, record: Record) -> float:
         seconds = duration_seconds(record)
