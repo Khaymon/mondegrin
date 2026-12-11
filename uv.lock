@@ -178,13 +178,9 @@ dependencies = [
     { name = "jinja2" },
     { name = "pydantic" },
     { name = "pyyaml" },
-    { name = "soundfile" },
-]
-
-[package.optional-dependencies]
-vad = [
     { name = "scipy" },
     { name = "silero-vad" },
+    { name = "soundfile" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
@@ -194,13 +190,12 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
-    { name = "scipy", marker = "extra == 'vad'", specifier = ">=1.15" },
-    { name = "silero-vad", marker = "extra == 'vad'", specifier = ">=6.3,<7" },
+    { name = "scipy", specifier = ">=1.15" },
+    { name = "silero-vad", specifier = ">=6.3,<7" },
     { name = "soundfile", specifier = ">=0.13,<1" },
-    { name = "torch", marker = "(sys_platform == 'linux' and extra == 'vad') or (sys_platform == 'win32' and extra == 'vad')", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32' and extra == 'vad'", specifier = ">=2.6" },
+    { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.6" },
+    { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu" },
 ]
-provides-extras = ["vad"]
 
 [[package]]
 name = "mpmath"

@@ -6,7 +6,7 @@ Let an ASR engineer check whether WER is higher on recordings with a large fract
 
 ## Approaches
 
-We considered WebRTC VAD for its small dependency footprint and Silero VAD for its speech detection quality. The user chose Silero after comparing their published results. Package it as an optional `vad` extra and use the bundled CPU model locally. Load it once per analysis when the aspect is selected. If the extra is missing, show the command needed to enable it. [Silero Python package](https://pypi.org/project/silero-vad/)
+We considered WebRTC VAD for its small dependency footprint and Silero VAD for its speech detection quality. The user chose Silero after comparing their published results. Include Silero, SciPy, and PyTorch in the standard installation. Load the bundled CPU model once per analysis when a selected aspect requires VAD. [Silero Python package](https://pypi.org/project/silero-vad/)
 
 ## Measurement
 
@@ -24,7 +24,7 @@ aspects:
     quantiles: [0.8]
 ```
 
-Use the existing quantile and tie rules, group-versus-rest WER comparisons, and error examples. Label the tab “Non-speech ratio” and explain the 0–1 scale and the inclusion of audio before and after speech. Document the optional install and YAML entry together.
+Use the existing quantile and tie rules, group-versus-rest WER comparisons, and error examples. Label the tab “Non-speech ratio” and explain the 0–1 scale and the inclusion of audio before and after speech. Document the YAML entry and the standard CLI command together.
 
 ## Acceptance
 

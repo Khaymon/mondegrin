@@ -50,10 +50,10 @@ aspects:
     quantiles: [0.8]
 ```
 
-Для запуска подключите опциональные зависимости `vad`. Модель входит в пакет Silero и работает локально на CPU.
+Silero VAD устанавливается вместе с Mondegrin. Модель загружается локально на CPU, когда выбранному аспекту нужны интервалы речи. В примере `config.yaml` этот аспект уже включён.
 
 ```sh
-uv run --extra vad mondegrin analyze data/dataset.jsonl --config analysis.yaml -o report.html
+uv run mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
 ```
 
 ## Добавление аспекта
@@ -77,3 +77,5 @@ class AudioFormat(Aspect):
 ```
 
 В `aspects/__init__.py` импортируйте `AudioFormat` и добавьте пару `"audio_format": AudioFormat` в реестр `ASPECTS`. Затем добавьте в YAML элемент `- name: audio_format`. Параметры аспекта объявляйте обычными Pydantic-полями подкласса. Метод получает весь датасет и возвращает каждую запись ровно в одной группе. Порядок групп определяет порядок строк отчёта. Результаты описывают WER целых реплик.
+
+Аспект объявляет список требований в атрибуте класса `requirements`. По умолчанию список пуст. Если нужны интервалы речи, импортируйте `Requirement` из `mondegrin.analysis` и укажите `requirements = [Requirement.VAD]`. Перед анализом Mondegrin объединяет требования выбранных аспектов. Если среди них есть `vad`, Silero один раз размечает каждый используемый путь к аудио. Все выбранные аспекты получают эту разметку в `record.speech_activity`. Поле `total_samples` и границы полуоткрытых интервалов `intervals` выражены в отсчётах при 16 кГц. Пустой список интервалов означает, что детектор обработал запись и не нашёл речи.
