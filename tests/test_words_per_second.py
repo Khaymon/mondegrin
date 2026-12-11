@@ -39,6 +39,15 @@ class WordsPerSecondTests(unittest.TestCase):
         groups = aspect.group(records).groups.values()
         self.assertEqual([[r.line for r in group] for group in groups], [[2], [1, 3, 4], [5]])
 
+    def test_proportional_frame_counts_stay_tied(self):
+        for name, frames in [("a.wav", 2400), ("b.wav", 7200)]:
+            with wave.open(str(self.root / name), "wb") as stream:
+                stream.setparams((1, 2, 8000, 0, "NONE", ""))
+                stream.writeframes(bytes(2 * frames))
+        records = self.records([("a.wav", "one", ""), ("b.wav", "one two three", "")])
+        groups = WordsPerSecond(quantiles=[0.5]).group(records).groups.values()
+        self.assertEqual(list(map(len, groups)), [2, 0])
+
     def test_zero_duration_reports_file_and_dataset_line(self):
         self.write_clip("empty.wav", 0)
         record, = self.records([("empty.wav", "hello", "")])

@@ -12,4 +12,4 @@ class WordsPerSecond(QuantileAspect):
         seconds = duration_seconds(record)
         if seconds == 0:
             raise ValueError(f"Zero-duration recording: {record.audio} (line {record.line})")
-        return record.length / seconds
+        return float(record.length / seconds)

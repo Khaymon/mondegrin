@@ -1,12 +1,15 @@
+from fractions import Fraction
+
 import soundfile as sf
 
 from ..analysis import Record
 from .quantile import QuantileAspect
 
 
-def duration_seconds(record: Record) -> float:
+def duration_seconds(record: Record) -> Fraction:
     try:
-        return sf.info(record.audio).duration
+        info = sf.info(record.audio)
+        return Fraction(info.frames, info.samplerate)
     except (sf.LibsndfileError, OSError) as exc:
         raise ValueError(f"Cannot read audio duration for {record.audio} (line {record.line}): {exc}") from exc
 
@@ -16,4 +19,4 @@ class AudioLength(QuantileAspect):
     description = "L is the duration of the recording in seconds."
 
     def measure(self, record: Record) -> float:
-        return duration_seconds(record)
+        return float(duration_seconds(record))
