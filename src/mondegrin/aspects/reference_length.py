@@ -1,10 +1,10 @@
 from ..analysis import Record
-from .quantile_length import QuantileLength
+from .quantile import QuantileAspect
 
 
-class ReferenceLength(QuantileLength):
+class ReferenceLength(QuantileAspect):
     title = "Reference length"
-    length_description = "L is the number of words in the reference transcript."
+    description = "L is the number of words in the reference transcript."
 
-    def length(self, record: Record) -> int:
+    def measure(self, record: Record) -> int:
         return record.length

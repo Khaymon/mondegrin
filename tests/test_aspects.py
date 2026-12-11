@@ -100,3 +100,19 @@ class AspectTests(unittest.TestCase):
         for groups in ({"A": [a]}, {"A": [a], "B": [a]}, {"A": [a, b, record(3, 1)]}):
             with self.subTest(groups=groups), self.assertRaises(ValueError):
                 Partition(rule="test", groups=groups).check_membership([a, b])
+
+    def test_numeric_measurement_supplies_its_own_symbol(self):
+        from mondegrin.aspects.quantile import QuantileAspect
+
+        class ErrorRate(QuantileAspect):
+            title = "Error rate"
+            symbol = "E"
+            description = "E is the recording's word error rate."
+
+            def measure(self, record):
+                return record.errors / record.length
+
+        rows = [record(1, 2, 1), record(2, 4, 2), record(3, 1, 1)]
+        partition = ErrorRate(quantiles=[.5]).group(rows)
+        self.assertEqual(list(partition.groups), ["E ≤ Q(0.5)", "E > Q(0.5)"])
+        self.assertEqual(partition.groups["E ≤ Q(0.5)"], rows[:2])

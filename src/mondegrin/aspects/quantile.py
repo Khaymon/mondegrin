@@ -11,8 +11,9 @@ from ..analysis import Record
 from .base import Aspect, Partition
 
 
-class QuantileLength(Aspect):
-    length_description: ClassVar[str]
+class QuantileAspect(Aspect):
+    symbol: ClassVar[str] = "L"
+    description: ClassVar[str]
     quantiles: list[Annotated[float, Field(gt=0, lt=1)]] = Field(
         default_factory=lambda: [0.25], min_length=1
     )
@@ -25,25 +26,25 @@ class QuantileLength(Aspect):
         return quantiles
 
     @abstractmethod
-    def length(self, record: Record) -> float:
-        """Measure one recording in the units given by length_description."""
+    def measure(self, record: Record) -> float:
+        """Measure one recording in the units given by the aspect description."""
 
     def group(self, records: list[Record]) -> Partition:
         boundaries = [f"Q({q})" for q in self.quantiles]
-        labels = [f"L ≤ {boundaries[0]}"]
-        labels.extend(f"{low} < L ≤ {high}" for low, high in pairwise(boundaries))
-        labels.append(f"L > {boundaries[-1]}")
+        labels = [f"{self.symbol} ≤ {boundaries[0]}"]
+        labels.extend(f"{low} < {self.symbol} ≤ {high}" for low, high in pairwise(boundaries))
+        labels.append(f"{self.symbol} > {boundaries[-1]}")
         groups = {label: [] for label in labels}
         if not records:
-            return Partition(rule="No recordings available to calculate length quantiles.", groups=groups)
+            return Partition(rule="No recordings available to calculate quantiles.", groups=groups)
 
-        lengths = [self.length(record) for record in records]
-        ordered = sorted(lengths)
-        ranks = [math.ceil(Decimal(str(q)) * len(lengths)) for q in self.quantiles]
+        values = [self.measure(record) for record in records]
+        ordered = sorted(values)
+        ranks = [math.ceil(Decimal(str(q)) * len(values)) for q in self.quantiles]
         cutoffs = [ordered[rank - 1] for rank in ranks]
-        for record, length in zip(records, lengths):
-            group_index = bisect_left(cutoffs, length)
+        for record, value in zip(records, values):
+            group_index = bisect_left(cutoffs, value)
             groups[labels[group_index]].append(record)
 
         thresholds = ", ".join(f"{name} = {n}" for name, n in zip(boundaries, cutoffs))
-        return Partition(rule=f"{self.length_description} {thresholds}.", groups=groups)
+        return Partition(rule=f"{self.description} {thresholds}.", groups=groups)
