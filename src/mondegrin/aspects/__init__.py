@@ -3,10 +3,12 @@
 from .audio_length import AudioLength
 from .base import Aspect, Partition
 from .reference_length import ReferenceLength
+from .words_per_second import WordsPerSecond
 
 ASPECTS: dict[str, type[Aspect]] = {
     "reference_length": ReferenceLength,
     "audio_length": AudioLength,
+    "words_per_second": WordsPerSecond,
 }
 
-__all__ = ["ASPECTS", "Aspect", "AudioLength", "Partition", "ReferenceLength"]
+__all__ = ["ASPECTS", "Aspect", "AudioLength", "Partition", "ReferenceLength", "WordsPerSecond"]
