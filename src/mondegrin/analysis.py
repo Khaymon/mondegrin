@@ -5,9 +5,12 @@ import random
 import unicodedata
 import wave
 from collections import Counter
+from collections.abc import Collection
+from enum import StrEnum
+from functools import cache
 from pathlib import Path
 
-from pydantic import BaseModel
+from .records import Record
 
 
 def words(text):
@@ -47,16 +50,17 @@ def align(reference, prediction, *, traceback=False):
     return previous[-1], edits
 
 
-class Record(BaseModel):
-    line: int
-    audio: Path
-    reference: str
-    prediction: str
-    length: int
-    errors: int
+class Requirement(StrEnum):
+    VAD = "vad"
 
 
-def load(path):
+def load(path: Path, *, requirements: Collection[Requirement] = ()):
+    """Prepare records for grouping, sharing VAD annotations for repeated audio paths."""
+    detect_speech = None
+    if Requirement.VAD in requirements:
+        from .vad import SileroVAD
+
+        detect_speech = cache(SileroVAD().detect)
     records = []
     excluded = 0
     with path.open(encoding="utf-8-sig") as source:
@@ -87,6 +91,7 @@ def load(path):
                     prediction=obj["prediction"],
                     length=len(ref),
                     errors=distance,
+                    speech_activity=detect_speech(audio) if detect_speech else None,
                 ))
             except (ValueError, wave.Error, EOFError, OSError) as exc:
                 raise ValueError(f"{path}, line {line}: {exc}") from exc

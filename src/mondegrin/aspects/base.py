@@ -6,7 +6,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..analysis import Record
+from ..analysis import Record, Requirement
 
 
 class Partition(BaseModel):
@@ -22,6 +22,7 @@ class Partition(BaseModel):
 class Aspect(BaseModel, ABC):
     model_config = ConfigDict(extra="forbid", strict=True)
     title: ClassVar[str]
+    requirements: ClassVar[list[Requirement]] = []
 
     @abstractmethod
     def group(self, records: list[Record]) -> Partition:

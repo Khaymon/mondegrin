@@ -30,7 +30,8 @@ def main():
         if args.config and args.config.resolve() == args.output.resolve():
             parser.error("the output and config paths must be different")
         aspects = load_aspects(args.config) if args.config else [ReferenceLength(quantiles=args.quantiles)]
-        records, excluded = load(args.dataset)
+        requirements = {requirement for aspect in aspects for requirement in aspect.requirements}
+        records, excluded = load(args.dataset, requirements=requirements)
         results = []
         for aspect in aspects:
             partition = aspect.group(records)

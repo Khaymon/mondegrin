@@ -11,7 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mondegrin import main
+from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
+from mondegrin.records import SpeechActivity
 from test_aspects import ByLine
 
 
@@ -46,6 +48,25 @@ class ReportTests(unittest.TestCase):
         self.assertIn("66.67%", default)
         self.assertEqual(self.run_cli("--quantiles", "0.25"), default)
         self.assertEqual(self.run_cli("--config", self.cfg), default)
+
+    def test_selected_aspects_share_prepared_speech_activity(self):
+        class AnnotatedLines(ByLine):
+            requirements = [Requirement.VAD]
+
+        with patch("mondegrin.vad.SileroVAD") as vad:
+            self.run_cli()
+            vad.assert_not_called()
+            vad.return_value.detect.return_value = SpeechActivity(total_samples=10, intervals=[(1, 5)])
+            with patch.dict(ASPECTS, annotated_lines=AnnotatedLines):
+                for names in (["reference_length", "annotated_lines"], ["non_speech_ratio", "annotated_lines"]):
+                    with self.subTest(names=names):
+                        vad.reset_mock()
+                        self.cfg.write_text(json.dumps({"aspects": [{"name": name} for name in names]}))
+                        html = self.run_cli("--config", self.cfg)
+                        vad.assert_called_once_with()
+                        vad.return_value.detect.assert_called_once_with(self.wav)
+                        if "non_speech_ratio" in names:
+                            self.assertIn("Q(0.25) = 0.6", html)
 
     def test_multiple_quantiles_via_yaml_and_cli(self):
         self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]")
