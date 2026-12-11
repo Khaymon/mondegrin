@@ -74,6 +74,7 @@ class ReportTests(unittest.TestCase):
             model.return_value.score.return_value = 2.75
             html = self.run_cli("--config", self.cfg)
             model.return_value.score.assert_called_once_with(self.wav)
+        self.assertIn("BAK at or below percentile 20", html)
         self.assertIn("Q(0.2) = 2.75", html)
         self.assertIn("BAK 2.75", html)
         self.assertIn("12 errors / 54 reference words", html)
@@ -120,6 +121,29 @@ class ReportTests(unittest.TestCase):
         self.wav.unlink()
         encoded = re.search(r'data:audio/wav;base64,([^"]+)', self.out.read_text())[1]
         self.assertEqual(base64.b64decode(encoded), data)
+
+    def test_summary_ranks_by_edits_across_overlapping_aspects(self):
+        # The twelve modulo-three rows include ten short and two long
+        # references. The smaller long-reference slice has more edits.
+        rows = []
+        for i in range(1, 37):
+            ref = "one two three four" if i <= 8 else "one"
+            hyp = "" if i <= 8 or i % 3 == 0 else ref
+            rows.append(dict(audio="clip.wav", reference=ref, prediction=hyp))
+        self.data.write_text("\n".join(map(json.dumps, rows)))
+        self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
+        with patch.dict(ASPECTS, by_line=ByLine):
+            html = self.run_cli("--config", self.cfg, "--min-group-size", "2")
+        summary = html.split("</ol>", 1)[0]
+        self.assertIn("42 errors / 60 reference words", summary)
+        self.assertIn("32 of 42 errors", summary)
+        self.assertLess(summary.index("32 of 42 errors"), summary.index("18 of 42 errors"))
+
+    def test_empty_corpus_reports_undefined_wer(self):
+        self.data.write_text("")
+        html = self.run_cli()
+        self.assertIn("Overall WER —", html)
+        self.assertNotIn("Groups with higher WER", html)
 
     def test_all_groups_have_examples_even_without_a_significant_difference(self):
         rows = [dict(audio="clip.wav", reference=text, prediction="")

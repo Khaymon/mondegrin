@@ -18,3 +18,14 @@ class BackgroundNoiseTests(unittest.TestCase):
             sf.write(path, np.zeros(0), 16000)
             with self.assertRaisesRegex(ValueError, "Zero-duration"):
                 scorer.score(path)
+
+    def test_matches_upstream_bak_for_repeated_and_multiwindow_audio(self):
+        scorer = DNSMOS()
+        # Generated with Microsoft's regular dnsmos_local.py BAK calculation.
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tone.wav"
+            for duration, expected in [(0.32, 1.6735347), (13, 1.0303405)]:
+                with self.subTest(duration=duration):
+                    t = np.arange(int(16000 * duration)) / 16000
+                    sf.write(path, 0.3 * np.sin(2 * np.pi * 440 * t) * np.exp(-t / 2), 16000)
+                    self.assertAlmostEqual(scorer.score(path), expected, places=4)
