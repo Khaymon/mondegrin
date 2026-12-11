@@ -68,6 +68,16 @@ class ReportTests(unittest.TestCase):
                         if "non_speech_ratio" in names:
                             self.assertIn("Q(0.25) = 0.6", html)
 
+    def test_background_noise_cache_cutoff_and_example(self):
+        self.cfg.write_text("aspects: [{name: background_noise}, {name: reference_length}]")
+        with patch("mondegrin.dnsmos.DNSMOS") as model:
+            model.return_value.score.return_value = 2.75
+            html = self.run_cli("--config", self.cfg)
+            model.return_value.score.assert_called_once_with(self.wav)
+        self.assertIn("Q(0.2) = 2.75", html)
+        self.assertIn("BAK 2.75", html)
+        self.assertIn("12 errors / 54 reference words", html)
+
     def test_multiple_quantiles_via_yaml_and_cli(self):
         self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]")
         html = self.run_cli("--config", self.cfg)
