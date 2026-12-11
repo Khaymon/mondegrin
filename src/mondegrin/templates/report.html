@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Анализ ASR · {{ name }}</title>
+  <style>{% include "report.css" %}</style>
+</head>
+<body>
+<main>
+  <header><span>Анализ ASR</span><span>{{ name }}</span></header>
+  <section aria-labelledby="finding">
+    <h1 id="finding">{{ {
+      "short": "WER выше на коротких репликах.",
+      "long": "WER выше на более длинных репликах.",
+      "insufficient": "Недостаточно данных для теста.",
+      "inconclusive": "Статистически значимых различий не обнаружено."
+    }[outcome] }}</h1>
+    <p>{% if cutoff is not none %}Короткие реплики — до {{ cutoff }} слов включительно. {% endif %}
+    Квантиль длины эталона — {{ quantile }}.</p>
+    <div class="summary">
+      <dl>
+        <dt>Разница WER</dt>
+        <dd>{{ "%+.2f п. п."|format(100 * difference) if difference is not none else "—" }}</dd>
+        <dt>Короткие минус более длинные</dt>
+      </dl>
+      <dl>
+        <dt>95%-й доверительный интервал</dt>
+        <dd>{{ "[%+.2f; %+.2f]"|format(100 * interval[0], 100 * interval[1]) if interval is not none else "—" }}</dd>
+        <dt>{{ "В процентных пунктах" if interval is not none else "Минимум реплик на группу: " ~ minimum }}</dt>
+      </dl>
+    </div>
+    <div class="scroll"><table class="metrics">
+      <thead><tr><th>Группа</th><th>WER</th><th>Реплики</th><th>Слова эталона</th><th>Ошибки</th></tr></thead>
+      <tbody>{% for g in groups %}
+        <tr><th scope="row">{{ g.label }}</th><td><strong>{{ "%.2f%%"|format(100 * g.wer) if g.wer is not none else "—" }}</strong></td>
+        <td>{{ g.recordings }}</td><td>{{ g.words }}</td><td>{{ g.errors }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <details><summary>Как рассчитан результат</summary>
+      <p>WER группы — сумма замен, пропусков и вставок, делённая на число слов эталона.
+      Двусторонний тест использует процентильный бутстрэп по независимым репликам,
+      5 000 повторов при фиксированном пороге длины. Минимум на группу — {{ minimum }}.
+      Исключено пустых эталонов: {{ excluded }}.</p>
+    </details>
+  </section>
+  <section aria-labelledby="examples">
+    <h2 id="examples">Примеры ошибок</h2>
+    <p>{{ "Более длинные" if outcome == "long" else "Короткие" }} реплики · до 10 примеров из группы</p>
+    {% for item in examples %}
+      <article>
+        <div class="clip">
+          <div><h3>{{ item.record.audio.name }}</h3><small>Строка {{ item.record.line }}</small></div>
+          <audio controls preload="none" aria-label="Запись {{ item.record.audio.name }}" src="{{ item.audio_url }}"></audio>
+        </div>
+        <div class="scroll"><table class="alignment" aria-label="Выравнивание слов">
+          {% for label in ["Эталон", "Предсказание"] %}
+            {% set row = loop.index0 %}
+            <tr><th scope="row">{{ label }}</th>
+            {% for pair in item.edits %}
+              {% set word = pair[row] %}
+              <td>{% if word is none %}<span class="gap">—</span>{% elif pair[0] == pair[1] %}{{ word }}{% elif row == 0 %}<del>{{ word }}</del>{% else %}<ins>{{ word }}</ins>{% endif %}</td>
+            {% endfor %}</tr>
+          {% endfor %}
+        </table></div>
+        <details><summary>Исходные тексты</summary>
+          <p>Эталон: {{ item.record.reference }}<br>Предсказание: {{ item.record.prediction }}</p>
+        </details>
+      </article>
+    {% else %}
+      <p>В этой группе нет реплик с ошибками.</p>
+    {% endfor %}
+  </section>
+</main>
+</body>
+</html>

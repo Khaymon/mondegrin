@@ -1,0 +1,38 @@
+:root {
+  font: 16px/1.5 Inter, system-ui, sans-serif;
+  color: #1c3031;
+  background: #f7f8f5;
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 62rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; }
+header, .clip { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+header { padding-bottom: .85rem; border-bottom: 2px solid #23645c; font-weight: 650; }
+header span:last-child, h3 { overflow-wrap: anywhere; }
+section { margin-top: 2.25rem; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.7rem); max-width: 27em; line-height: 1.15; }
+h1, h2, h3 { margin: 0; }
+h1 + p, h2 + p, small, dt, details { color: #455e5d; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1px; background: #c4d6ce; }
+dl { background: #e7f0eb; margin: 0; padding: 1.25rem; }
+dd { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 650; margin: .2rem 0; }
+dt:last-child, small { font-size: .85rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; }
+.metrics { width: 100%; margin-top: 1rem; }
+.metrics th, .metrics td { border-bottom: 1px solid #cbd6d1; text-align: right; padding: .6rem; }
+.metrics th:first-child { text-align: left; }
+.metrics thead { font-size: .85rem; color: #455e5d; }
+details { margin-top: .85rem; font-size: .9rem; }
+summary { cursor: pointer; }
+article { background: white; border: 1px solid #cbd6d1; border-radius: .65rem; padding: clamp(.85rem, 3vw, 1.5rem); margin: .75rem 0; }
+audio { max-width: 100%; }
+.clip { margin-bottom: 1rem; }
+.alignment { font-size: .95rem; }
+.alignment th { position: sticky; left: 0; background: white; text-align: left; font-weight: 500; color: #455e5d; padding-right: .9rem; }
+.alignment td { text-align: center; padding: .2rem .25rem; }
+.gap { color: #667573; }
+del, ins { border-radius: .2rem; padding: .1rem .25rem; }
+del { background: #fbe0da; color: #852d25; }
+ins { background: #daf2e4; color: #175f40; }

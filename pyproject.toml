@@ -1,0 +1,20 @@
+[project]
+name = "mondegrin"
+version = "0.1.0"
+description = "Analyze ASR errors by utterance length"
+readme = "README.md"
+authors = [
+    { name = "Viktor Khaymonenko", email = "khaymonenko@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "jinja2>=3.1",
+    "pydantic>=2,<3",
+]
+
+[project.scripts]
+mondegrin = "mondegrin:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
