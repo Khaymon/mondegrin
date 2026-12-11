@@ -36,7 +36,7 @@ class ReferenceLength(Aspect):
     def group(self, records: list[Record]) -> Partition:
         lengths = sorted(r.length for r in records)
         groups = {"Короткие": [], "Более длинные": []}
-        rule = f"Квантиль длины эталона — {self.quantile:g}."
+        rule = f"Квантиль длины эталона — {self.quantile}."
         if lengths:
             cutoff = lengths[math.ceil(self.quantile * len(lengths)) - 1]
             rule += f" Короткие реплики — до {cutoff} слов включительно."

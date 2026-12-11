@@ -56,6 +56,24 @@ class AspectTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, hint):
                         load_aspects(path)
 
+    def test_yaml_errors_include_source_line(self):
+        for body, line in [
+            ("aspects: [{name: reference_length}]\naspects: [{name: other}]", 2),
+            ("aspects:\n  - name: reference_length\n    quantile: 0.3\n    quantile: 0.7", 4),
+            ("aspects:\n  - name: reference_length\n    quantile: 2026-02-31", 3),
+        ]:
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "config.yaml"
+                path.write_text(body)
+                with self.assertRaises(ValueError) as error:
+                    load_aspects(path)
+                self.assertIn(str(path), str(error.exception))
+                self.assertIn(f"line {line}", str(error.exception))
+
+    def test_cutoff_description_preserves_configured_quantile(self):
+        rule = ReferenceLength(quantile=.9999999).group([record(1, 1)]).rule
+        self.assertIn("0.9999999", rule)
+
     def test_partition_must_cover_each_input_once(self):
         a, b = record(1, 2), record(2, 1)
         for groups in ({"A": [a]}, {"A": [a], "B": [a]}, {"A": [a, b, record(3, 1)]}):

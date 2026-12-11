@@ -58,6 +58,15 @@ class ReportTests(unittest.TestCase):
             self.assertIn(hint, error.getvalue())
             self.assertFalse(self.out.exists())
 
+    def test_duplicate_setting_rejected_before_reading_audio(self):
+        self.wav.unlink()
+        self.cfg.write_text("aspects: [{name: reference_length, quantile: 0.1, quantile: 0.2}]")
+        error = io.StringIO()
+        with redirect_stderr(error), self.assertRaises(SystemExit):
+            self.run_cli("--config", self.cfg)
+        self.assertIn("повторный ключ 'quantile'", error.getvalue())
+        self.assertFalse(self.out.exists())
+
     def test_registered_aspects_and_standalone_examples(self):
         self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
         with patch.dict(ASPECTS, by_line=ByLine):
