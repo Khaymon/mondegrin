@@ -2,6 +2,7 @@
 
 import json
 import random
+import sys
 import unicodedata
 import wave
 from collections import Counter
@@ -9,6 +10,8 @@ from collections.abc import Collection
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
+
+from tqdm import tqdm
 
 from .records import Record
 
@@ -66,7 +69,12 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
     records = []
     excluded = 0
     with path.open(encoding="utf-8-sig") as source:
-        for line, raw in enumerate(source, 1):
+        total = None
+        if sys.stderr.isatty() and source.seekable():
+            total = sum(1 for _ in source)
+            source.seek(0)
+        rows = tqdm(source, total=total, desc="Analyzing dataset", unit="line", disable=None)
+        for line, raw in enumerate(rows, 1):
             if not raw.strip():
                 continue
             try:
