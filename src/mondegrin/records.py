@@ -17,4 +17,5 @@ class Record(BaseModel):
     prediction: str
     length: int
     errors: int
+    background_noise_bak: float | None = None
     speech_activity: SpeechActivity | None = None

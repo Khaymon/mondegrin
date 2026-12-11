@@ -51,6 +51,7 @@ def align(reference, prediction, *, traceback=False):
 
 
 class Requirement(StrEnum):
+    DNSMOS = "dnsmos"
     VAD = "vad"
 
 
@@ -61,6 +62,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
         from .vad import SileroVAD
 
         detect_speech = cache(SileroVAD().detect)
+    score_noise = None
     records = []
     excluded = 0
     with path.open(encoding="utf-8-sig") as source:
@@ -84,6 +86,10 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     excluded += 1
                     continue
                 distance, _ = align(ref, words(obj["prediction"]))
+                if Requirement.DNSMOS in requirements and score_noise is None:
+                    from .dnsmos import DNSMOS
+
+                    score_noise = cache(DNSMOS().score)
                 records.append(Record(
                     line=line,
                     audio=audio,
@@ -91,6 +97,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     prediction=obj["prediction"],
                     length=len(ref),
                     errors=distance,
+                    background_noise_bak=score_noise(audio) if score_noise else None,
                     speech_activity=detect_speech(audio) if detect_speech else None,
                 ))
             except (ValueError, wave.Error, EOFError, OSError) as exc:
