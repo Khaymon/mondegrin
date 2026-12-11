@@ -29,6 +29,11 @@ class ConfigTests(unittest.TestCase):
         with patch.dict(sys.modules, silero_vad=None), self.assertRaisesRegex(ValueError, "uv sync --extra vad"):
             load_aspects(self.path)
 
+    @unittest.skipUnless(find_spec("silero_vad"), "requires Silero to simulate a partial install")
+    def test_silero_without_resampler_has_install_hint(self):
+        with patch.dict(sys.modules, {"scipy.signal": None}), self.assertRaisesRegex(ValueError, "uv sync --extra vad"):
+            load_aspects(self.path)
+
 
 class IntervalTests(unittest.TestCase):
     def test_fraction_outside_union_within_recording(self):
