@@ -1,12 +1,33 @@
+import sys
 import tempfile
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
+from unittest.mock import patch
 
 import soundfile as sf
 
 from mondegrin.analysis import Record
 from mondegrin.aspects.non_speech_ratio import NonSpeechRatio, non_speech_fraction
+from mondegrin.config import load_aspects
+
+
+class ConfigTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name, "config.yaml")
+        self.path.write_text("aspects: [{name: non_speech_ratio, quantiles: [0.8]}]")
+
+    @unittest.skipUnless(find_spec("silero_vad"), "requires the vad extra")
+    def test_select_aspect_and_quantile(self):
+        aspect, = load_aspects(self.path)
+        self.assertIsInstance(aspect, NonSpeechRatio)
+        self.assertEqual(aspect.quantiles, [0.8])
+
+    def test_missing_extra_has_install_hint(self):
+        with patch.dict(sys.modules, silero_vad=None), self.assertRaisesRegex(ValueError, "uv sync --extra vad"):
+            load_aspects(self.path)
 
 
 class IntervalTests(unittest.TestCase):

@@ -2,6 +2,7 @@
 
 from .audio_length import AudioLength
 from .base import Aspect, Partition
+from .non_speech_ratio import NonSpeechRatio
 from .reference_length import ReferenceLength
 from .words_per_second import WordsPerSecond
 
@@ -9,6 +10,7 @@ ASPECTS: dict[str, type[Aspect]] = {
     "reference_length": ReferenceLength,
     "audio_length": AudioLength,
     "words_per_second": WordsPerSecond,
+    "non_speech_ratio": NonSpeechRatio,
 }
 
-__all__ = ["ASPECTS", "Aspect", "AudioLength", "Partition", "ReferenceLength", "WordsPerSecond"]
+__all__ = ["ASPECTS", "Aspect", "AudioLength", "NonSpeechRatio", "Partition", "ReferenceLength", "WordsPerSecond"]
