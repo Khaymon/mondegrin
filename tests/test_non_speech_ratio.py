@@ -1,0 +1,46 @@
+import tempfile
+import unittest
+from importlib.util import find_spec
+from pathlib import Path
+
+import soundfile as sf
+
+from mondegrin.analysis import Record
+from mondegrin.aspects.non_speech_ratio import NonSpeechRatio, non_speech_fraction
+
+
+class IntervalTests(unittest.TestCase):
+    def test_fraction_outside_union_within_recording(self):
+        self.assertEqual(non_speech_fraction(10, [(1, 3), (6, 8)]), 0.6)
+        self.assertEqual(non_speech_fraction(10, [(9, 20), (-1, 2), (1, 3)]), 0.6)
+        self.assertEqual(non_speech_fraction(10, []), 1.0)
+        self.assertEqual(non_speech_fraction(10, [(0, 10)]), 0.0)
+
+
+@unittest.skipUnless(find_spec("silero_vad"), "requires the vad extra")
+class DetectorTests(unittest.TestCase):
+    def test_detects_no_speech_in_silent_audio(self):
+        aspect = NonSpeechRatio()
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, rate, channels, frames in [
+                ("short.wav", 48000, 1, 1),
+                ("silent.mp3", 44100, 2, 44100),
+                ("silent.wav", 8000, 1, 8000),
+            ]:
+                with self.subTest(name=name):
+                    audio = Path(tmp, name)
+                    with sf.SoundFile(audio, "w", rate, channels) as stream:
+                        stream.buffer_write(bytes(frames * 2 * channels), dtype="int16")
+                    record = Record(audio=audio, line=4, reference="one", prediction="", length=1, errors=1)
+                    self.assertEqual(aspect.measure(record), 1.0)
+
+    def test_empty_and_unreadable_audio_identify_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp, "empty.wav")
+            record = Record(audio=audio, line=8, reference="one", prediction="", length=1, errors=1)
+            with self.assertRaisesRegex(ValueError, r"empty.wav .*line 8"):
+                NonSpeechRatio().measure(record)
+            with sf.SoundFile(audio, "w", 16000, 1):
+                pass
+            with self.assertRaisesRegex(ValueError, r"Zero-duration recording: .*empty.wav .*line 8"):
+                NonSpeechRatio().measure(record)

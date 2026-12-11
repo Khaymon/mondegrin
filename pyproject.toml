@@ -14,6 +14,17 @@ dependencies = [
     "soundfile>=0.13,<1",
 ]
 
+[project.optional-dependencies]
+vad = ["scipy>=1.15", "silero-vad>=6.3,<7", "torch>=2.6"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [project.scripts]
 mondegrin = "mondegrin:main"
 
