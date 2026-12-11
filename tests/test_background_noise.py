@@ -13,7 +13,7 @@ from mondegrin.models.dnsmos import DNSMOS
 class BackgroundNoiseTests(unittest.TestCase):
     def setUp(self):
         weights = Path(__file__).resolve().parents[1] / "models" / "sig_bak_ovr.onnx"
-        self.enterContext(patch.dict(os.environ, MONDEGRIN_DNSMOS_MODEL_PATH=str(weights)))
+        self.enterContext(patch.dict(os.environ, MONDEGRIN_DNSMOS_MODEL_PATH=os.getenv("MONDEGRIN_DNSMOS_MODEL_PATH", str(weights))))
 
     def test_model_path_required(self):
         del os.environ["MONDEGRIN_DNSMOS_MODEL_PATH"]
@@ -21,14 +21,19 @@ class BackgroundNoiseTests(unittest.TestCase):
             DNSMOS()
 
     def test_requested_cuda_must_be_active(self):
-        with patch.dict(os.environ, MONDEGRIN_DNSMOS_DEVICE="cuda"), patch(
+        with patch.dict(os.environ, MONDEGRIN_DNSMOS_DEVICE="cuda", MONDEGRIN_DNSMOS_MODEL_PATH=__file__), patch(
             "mondegrin.models.dnsmos.ort.get_available_providers", return_value=["CPUExecutionProvider"]
         ), patch("mondegrin.models.dnsmos.ort.InferenceSession") as session, self.assertRaisesRegex(ValueError, "CUDA is unavailable"):
             session.return_value.get_providers.return_value = ["CPUExecutionProvider"]
             DNSMOS()
 
+    def real_scorer(self):
+        if not Path(os.environ["MONDEGRIN_DNSMOS_MODEL_PATH"]).expanduser().is_file():
+            self.skipTest("DNSMOS integration test requires local weights")
+        return DNSMOS()
+
     def test_short_stereo_and_empty_audio(self):
-        scorer = DNSMOS()
+        scorer = self.real_scorer()
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "short.wav"
             sf.write(path, np.zeros((800, 2)), 8000)
@@ -38,7 +43,7 @@ class BackgroundNoiseTests(unittest.TestCase):
                 scorer.score(path)
 
     def test_matches_upstream_bak_for_repeated_and_multiwindow_audio(self):
-        scorer = DNSMOS()
+        scorer = self.real_scorer()
         # Generated with Microsoft's regular dnsmos_local.py BAK calculation.
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "tone.wav"
