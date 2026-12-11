@@ -21,13 +21,16 @@ def examples(group):
 
 
 def render(name: str, results: list[tuple[str, AspectResult]], excluded: int, minimum: int) -> str:
+    corpus_groups = results[0][1].groups.values() if results else ()
+    errors = sum(g.errors for g in corpus_groups)
+    words_total = sum(g.words for g in corpus_groups)
     findings = [
-        (index, group_index, title, label, len(group.records))
+        (index, group_index, title, label, group)
         for index, (title, result) in enumerate(results, start=1)
         for group_index, (label, group) in enumerate(result.groups.items(), start=1)
         if label in result.problems
     ]
-    findings.sort(key=lambda finding: finding[-1], reverse=True)
+    findings.sort(key=lambda finding: (finding[-1].errors, len(finding[-1].records)), reverse=True)
     env = Environment(
         loader=PackageLoader("mondegrin", "templates"),
         autoescape=select_autoescape(("html",)),
@@ -37,5 +40,5 @@ def render(name: str, results: list[tuple[str, AspectResult]], excluded: int, mi
     )
     return env.get_template("report.html").render(
         name=name, results=results, findings=findings, examples=examples,
-        minimum=minimum, excluded=excluded,
+        minimum=minimum, excluded=excluded, errors=errors, words_total=words_total,
     )

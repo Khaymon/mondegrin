@@ -11,9 +11,12 @@ from ..analysis import Record
 from .base import Aspect, Partition
 
 
+Quantiles = list[Annotated[float, Field(gt=0, lt=1)]]
+
+
 class QuantileAspect(Aspect):
     description: ClassVar[str]
-    quantiles: list[Annotated[float, Field(gt=0, lt=1)]] = Field(
+    quantiles: Quantiles = Field(
         default_factory=lambda: [0.25], min_length=1
     )
 

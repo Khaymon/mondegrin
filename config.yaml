@@ -7,3 +7,4 @@ aspects:
     quantiles: [0.2, 0.8]
   - name: non_speech_ratio
     quantiles: [0.8]
+  - name: background_noise

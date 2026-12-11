@@ -2,6 +2,8 @@ import argparse
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from dotenv import load_dotenv
+
 from .analysis import load
 from .aspects import ReferenceLength
 from .comparison import compare_partition
@@ -21,6 +23,7 @@ def main():
                            help="Reference length quantiles in increasing order")
     analysis.add_argument("--min-group-size", type=int, default=10)
     args = parser.parse_args()
+    load_dotenv(Path.cwd() / ".env", override=False)
     if args.min_group_size < 2:
         parser.error("--min-group-size must be at least 2")
     if args.output.suffix.lower() != ".html" or args.output.resolve() == args.dataset.resolve():

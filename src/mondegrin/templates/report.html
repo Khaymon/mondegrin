@@ -11,10 +11,12 @@
 <main>
   <header><span>ASR analysis</span><span>{{ name }}</span></header>
   <h1>Word error rate analysis</h1>
+  <p><strong>Overall WER {{ rate(errors / words_total if words_total else none) }}</strong> · {{ errors }} errors / {{ words_total }} reference words</p>
   {% if findings %}
     <h2>Groups with higher WER</h2>
-    <ol>{% for index, group_index, title, label, size in findings %}
-      <li><a href="#aspect-{{ index }}-group-{{ group_index }}">{{ title }} · {{ label }}</a> ({{ size }} recordings)</li>
+    <ol>{% for index, group_index, title, label, group in findings %}
+      <li><a href="#aspect-{{ index }}-group-{{ group_index }}">{{ title }} · {{ label }}</a> · {{ group.errors }} of {{ errors }} errors · {{ group.records|length }} recordings
+        · WER {{ rate(group.wer) }} vs {{ rate((errors - group.errors) / (words_total - group.words)) }} for the rest</li>
     {% endfor %}</ol>
   {% endif %}
   {% if results|length > 1 %}
