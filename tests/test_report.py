@@ -29,8 +29,8 @@ class ReportTests(unittest.TestCase):
             stream.writeframes(bytes(800))
         rows = []
         for i in range(1, 37):
-            ref = "да" if i % 3 == 0 or i <= 9 else "два слова"
-            hyp = "нет" if i % 3 == 0 else ref
+            ref = "yes" if i % 3 == 0 or i <= 9 else "two words"
+            hyp = "no" if i % 3 == 0 else ref
             rows.append(json.dumps(dict(audio="clip.wav", reference=ref, prediction=hyp)))
         self.data.write_text("\n".join(rows))
 
@@ -41,17 +41,23 @@ class ReportTests(unittest.TestCase):
         return self.out.read_text()
 
     def test_default_and_yaml_match(self):
-        self.cfg.write_text("aspects: [{name: reference_length, quantile: 0.25}]")
+        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.25]}]")
         default = self.run_cli()
         self.assertIn("66.67%", default)
-        self.assertEqual(self.run_cli("--quantile", "0.25"), default)
+        self.assertEqual(self.run_cli("--quantiles", "0.25"), default)
         self.assertEqual(self.run_cli("--config", self.cfg), default)
+
+    def test_multiple_quantiles_via_yaml_and_cli(self):
+        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]")
+        html = self.run_cli("--config", self.cfg)
+        self.assertEqual(html, self.run_cli("--quantiles", "0.2", "0.8"))
+        self.assertIn("0.8", html)
 
     def test_validation_precedes_dataset_and_flags_conflict(self):
         self.wav.unlink()
         self.cfg.write_text("aspects: [{name: typo}]")
         for args, hint in [(("--config", self.cfg), "typo"),
-                           (("--config", self.cfg, "--quantile", "0.25"), "--quantile")]:
+                           (("--config", self.cfg, "--quantiles", "0.25"), "--quantiles")]:
             error = io.StringIO()
             with redirect_stderr(error), self.assertRaises(SystemExit):
                 self.run_cli(*args)
@@ -60,11 +66,11 @@ class ReportTests(unittest.TestCase):
 
     def test_duplicate_setting_rejected_before_reading_audio(self):
         self.wav.unlink()
-        self.cfg.write_text("aspects: [{name: reference_length, quantile: 0.1, quantile: 0.2}]")
+        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.1], quantiles: [0.2]}]")
         error = io.StringIO()
         with redirect_stderr(error), self.assertRaises(SystemExit):
             self.run_cli("--config", self.cfg)
-        self.assertIn("повторный ключ 'quantile'", error.getvalue())
+        self.assertIn("duplicate key 'quantiles'", error.getvalue())
         self.assertFalse(self.out.exists())
 
     def test_registered_aspects_and_standalone_examples(self):
@@ -73,11 +79,11 @@ class ReportTests(unittest.TestCase):
             html = self.run_cli("--config", self.cfg)
             self.assertEqual(html, self.run_cli("--config", self.cfg))
         before, sections = html.split('<section id="aspect-1"', 1)
-        self.assertLess(before.index("Короткие"), before.index("Класс 0"))
-        self.assertLess(sections.index("Строки &lt;тест&gt;"), sections.index("Длина эталона"))
+        self.assertLess(before.index("L ≤ Q(0.25)"), before.index("Group 0"))
+        self.assertLess(sections.index("Lines &lt;test&gt;"), sections.index("Reference length"))
         self.assertIn("98.33%", html)
         self.assertEqual(html.count("<audio "), 20)
-        lines = re.findall(r"<small>Строка (\d+)</small>", html)
+        lines = re.findall(r"<small>Line (\d+)</small>", html)
         self.assertTrue(all(int(n) % 3 == 0 for n in lines))
         data = self.wav.read_bytes()
         self.wav.unlink()
@@ -86,14 +92,14 @@ class ReportTests(unittest.TestCase):
 
     def test_insufficient_data_still_shows_first_group_examples(self):
         html = self.run_cli("--min-group-size", "50")
-        self.assertIn("Недостаточно данных", html)
+        self.assertIn("Insufficient data", html)
         self.assertEqual(html.count("<audio "), 10)
 
     def test_binary_examples_come_from_worse_second_group(self):
-        rows = [(("да", "да") if i < 10 else ("два слова", "")) for i in range(40)]
+        rows = [(("yes", "yes") if i < 10 else ("two words", "")) for i in range(40)]
         self.data.write_text("\n".join(json.dumps(dict(audio="clip.wav", reference=r, prediction=h))
                                        for r, h in rows))
         html = self.run_cli()
-        lines = re.findall(r"<small>Строка (\d+)</small>", html)
+        lines = re.findall(r"<small>Line (\d+)</small>", html)
         self.assertEqual(len(lines), 10)
         self.assertTrue(all(int(n) > 10 for n in lines))

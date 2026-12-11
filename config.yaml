@@ -1,0 +1,5 @@
+aspects:
+  - name: reference_length
+    quantiles: [0.2]
+  - name: audio_length
+    quantiles: [0.2]

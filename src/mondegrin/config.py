@@ -23,9 +23,9 @@ class ConfigLoader(yaml.SafeLoader):
             try:
                 duplicate = key in result
             except TypeError as exc:
-                raise ConstructorError(None, None, "недопустимый ключ", key_node.start_mark) from exc
+                raise ConstructorError(None, None, "invalid mapping key", key_node.start_mark) from exc
             if duplicate:
-                raise ConstructorError(None, None, f"повторный ключ {key!r}", key_node.start_mark)
+                raise ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
             result[key] = self.construct_object(value_node, deep)
         return result
 
@@ -46,9 +46,9 @@ def load_aspects(path: Path) -> list[Aspect]:
             location = f"{path}: aspects[{index}]"
             name = entry.get("name")
             if not isinstance(name, str) or name not in ASPECTS:
-                raise ValueError(f"{location}.name: неизвестный аспект {name!r}")
+                raise ValueError(f"{location}.name: unknown aspect {name!r}")
             if name in seen:
-                raise ValueError(f"{location}.name: аспект {name!r} указан дважды")
+                raise ValueError(f"{location}.name: aspect {name!r} is listed twice")
             seen.add(name)
             params = {k: v for k, v in entry.items() if k != "name"}
             selected.append(ASPECTS[name].model_validate(params))

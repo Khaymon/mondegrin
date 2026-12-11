@@ -12,25 +12,24 @@ from .report import render
 def main():
     parser = argparse.ArgumentParser(prog="mondegrin")
     commands = parser.add_subparsers(dest="command", required=True)
-    analysis = commands.add_parser("analyze", help="Сравнить WER групп реплик")
+    analysis = commands.add_parser("analyze", allow_abbrev=False, help="Compare word error rates across groups of recordings")
     analysis.add_argument("dataset", type=Path)
     analysis.add_argument("-o", "--output", type=Path, default=Path("report.html"))
     selection = analysis.add_mutually_exclusive_group()
-    selection.add_argument("--config", type=Path, help="YAML со списком аспектов")
-    selection.add_argument("--quantile", type=float, default=0.25, help="Квантиль длины эталона")
+    selection.add_argument("--config", type=Path, help="YAML file listing the aspects to analyze")
+    selection.add_argument("--quantiles", type=float, nargs="+", default=[0.25],
+                           help="Reference length quantiles in increasing order")
     analysis.add_argument("--min-group-size", type=int, default=10)
     args = parser.parse_args()
-    if not 0 < args.quantile < 1:
-        parser.error("--quantile должен быть между 0 и 1")
     if args.min_group_size < 2:
-        parser.error("--min-group-size должен быть не меньше 2")
+        parser.error("--min-group-size must be at least 2")
     if args.output.suffix.lower() != ".html" or args.output.resolve() == args.dataset.resolve():
-        parser.error("укажите отдельный выходной HTML-файл")
+        parser.error("choose a separate HTML file for the output")
     tmp = None
     try:
         if args.config and args.config.resolve() == args.output.resolve():
-            parser.error("выходной файл совпадает с конфигом")
-        aspects = load_aspects(args.config) if args.config else [ReferenceLength(quantile=args.quantile)]
+            parser.error("the output and config paths must be different")
+        aspects = load_aspects(args.config) if args.config else [ReferenceLength(quantiles=args.quantiles)]
         records, excluded = load(args.dataset)
         results = []
         for aspect in aspects:
@@ -44,7 +43,7 @@ def main():
             f.write(page)
         tmp.replace(args.output)
     except (ValueError, OSError) as exc:
-        parser.exit(1, f"Ошибка: {exc}\n")
+        parser.exit(1, f"Error: {exc}\n")
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)

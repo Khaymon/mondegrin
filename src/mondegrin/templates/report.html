@@ -1,20 +1,27 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Анализ ASR · {{ name }}</title>
+  <title>ASR analysis · {{ name }}</title>
   <style>{% include "report.css" %}</style>
 </head>
 <body>
 {% macro rate(value) %}{{ "%.2f%%"|format(100 * value) if value is not none else "—" }}{% endmacro %}
 <main>
-  <header><span>Анализ ASR</span><span>{{ name }}</span></header>
-  <h1>Проверки WER</h1>
+  <header><span>ASR analysis</span><span>{{ name }}</span></header>
+  <h1>Word error rate analysis</h1>
+  {% if results|length > 1 %}
+    <nav aria-label="Analyzed aspects">
+      {% for title, result in results %}
+        <a href="#aspect-{{ loop.index }}">{{ title }}</a>{% if not loop.last %} · {% endif %}
+      {% endfor %}
+    </nav>
+  {% endif %}
   {% if findings %}
-    <h2>Группы с повышенным WER</h2>
+    <h2>Groups with higher WER</h2>
     <ol>{% for index, title, label, size in findings %}
-      <li><a href="#aspect-{{ index }}">{{ title }} · {{ label }}</a> (реплик: {{ size }})</li>
+      <li><a href="#aspect-{{ index }}">{{ title }} · {{ label }}</a> ({{ size }} recordings)</li>
     {% endfor %}</ol>
   {% endif %}
   {% for title, result in results %}
@@ -22,41 +29,41 @@
     <h2>{{ title }}</h2>
     <p>{{ result.rule }}</p>
     {% if not result.confidence %}
-      <p>Недостаточно данных для теста. Минимум на каждой стороне — {{ minimum }} реплик.</p>
+      <p>Insufficient data for the test. Each side needs at least {{ minimum }} recordings.</p>
     {% elif not result.problems %}
-      <p>Групп со статистически значимым повышением WER не обнаружено.</p>
+      <p>No group had a significantly higher WER than the remaining recordings.</p>
     {% endif %}
     <div class="scroll"><table class="metrics">
-      <thead><tr><th>Группа</th><th>WER</th><th>Реплики</th><th>Слова эталона</th><th>Ошибки</th></tr></thead>
+      <thead><tr><th>Group</th><th>WER</th><th>Recordings</th><th>Reference words</th><th>Errors</th></tr></thead>
       <tbody>{% for label, g in result.groups.items() %}
         <tr><th scope="row">{{ label }}</th><td>{{ rate(g.wer) }}</td>
         <td>{{ g.records|length }}</td><td>{{ g.words }}</td><td>{{ g.errors }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
     {% if result.tests %}
-    <h3>Сравнение с остальными записями</h3>
+    <h3>Comparison with the remaining recordings</h3>
     <div class="scroll"><table class="metrics">
-      <thead><tr><th>Группа</th><th>Остальные, реплик</th><th>WER остальных</th><th>Разница, п. п.</th><th>Интервал, п. п.</th></tr></thead>
+      <thead><tr><th>Group</th><th>Other recordings</th><th>WER of other recordings</th><th>Difference (pp)</th><th>Confidence interval (pp)</th></tr></thead>
       <tbody>{% for test in result.tests %}
         <tr><th scope="row">{{ test.label }}</th><td>{{ test.other_size }}</td><td>{{ rate(test.other_wer) }}</td>
         <td>{{ "%+.2f"|format(100 * test.difference) if test.difference is not none else "—" }}</td>
-        <td>{{ "[%+.2f; %+.2f]"|format(100 * test.interval[0], 100 * test.interval[1]) if test.interval is not none else "Недостаточно данных" }}</td></tr>
+        <td>{{ "[%+.2f, %+.2f]"|format(100 * test.interval[0], 100 * test.interval[1]) if test.interval is not none else "Insufficient data" }}</td></tr>
       {% endfor %}</tbody>
     </table></div>
     {% endif %}
     {% if result.confidence %}
-      <p>Уровень интервала — {{ rate(result.confidence) }}.
-      {% if result.repetitions > 5000 %}Поправка Бонферрони внутри аспекта.{% endif %}</p>
+      <p>Confidence level: {{ rate(result.confidence) }}.
+      {% if result.repetitions > 5000 %}A Bonferroni correction applies to comparisons within this aspect.{% endif %}</p>
     {% endif %}
-    <details><summary>Как рассчитан результат</summary>
-      <p>WER группы — сумма замен, пропусков и вставок, делённая на число слов эталона.
-      Разница — WER группы минус WER объединения остальных записей.
-      Минимум на каждой стороне — {{ minimum }} реплик. Исключено пустых эталонов: {{ excluded }}.
-      {% if result.repetitions %}Двусторонний процентильный бутстрэп по независимым репликам,
-      {{ result.repetitions }} повторов при фиксированных группах.{% endif %}</p>
+    <details><summary>How the results were calculated</summary>
+      <p>Group WER is the total number of substitutions, deletions, and insertions divided by the number of reference words.
+      The difference is the group WER minus the pooled WER of the remaining recordings, in percentage points.
+      Each side needs at least {{ minimum }} recordings. Empty references excluded: {{ excluded }}.
+      {% if result.repetitions %}Two-sided percentile bootstrap over independent recordings,
+      with {{ result.repetitions }} resamples and fixed group assignments.{% endif %}</p>
     </details>
     {% for label in result.problems or [result.groups|first] %}
-      <h3>Примеры ошибок · {{ label }}</h3>
+      <h3>{{ title }} · Error examples · {{ label }}</h3>
       {% include "examples.html" %}
     {% endfor %}
   </section>

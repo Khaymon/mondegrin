@@ -67,14 +67,14 @@ def load(path):
                 obj = json.loads(raw)
                 if (not isinstance(obj, dict) or set(obj) != {"audio", "reference", "prediction"}
                         or not all(isinstance(v, str) for v in obj.values())):
-                    raise ValueError("ожидаются три строки audio, reference, prediction")
+                    raise ValueError("expected exactly three string fields: audio, reference, prediction")
                 audio = path.parent / obj["audio"]
                 if audio.suffix.lower() not in {".wav", ".mp3"} or not audio.is_file():
-                    raise ValueError(f"не найден файл WAV или MP3: {audio}")
+                    raise ValueError(f"expected an existing WAV or MP3 file: {audio}")
                 if audio.suffix.lower() == ".wav":
                     with wave.open(str(audio)) as stream:
                         if stream.getcomptype() != "NONE":
-                            raise ValueError("ожидается WAV PCM")
+                            raise ValueError("expected a PCM WAV file")
                 ref = words(obj["reference"])
                 if not ref:
                     excluded += 1
@@ -89,7 +89,7 @@ def load(path):
                     errors=distance,
                 ))
             except (ValueError, wave.Error, EOFError, OSError) as exc:
-                raise ValueError(f"{path}, строка {line}: {exc}") from exc
+                raise ValueError(f"{path}, line {line}: {exc}") from exc
     return records, excluded
 
 
