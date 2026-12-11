@@ -59,7 +59,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records for grouping, sharing VAD annotations for repeated audio paths."""
     detect_speech = None
     if Requirement.VAD in requirements:
-        from .vad import SileroVAD
+        from .models.vad import SileroVAD
 
         detect_speech = cache(SileroVAD().detect)
     score_noise = None
@@ -87,7 +87,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     continue
                 distance, _ = align(ref, words(obj["prediction"]))
                 if Requirement.DNSMOS in requirements and score_noise is None:
-                    from .dnsmos import DNSMOS
+                    from .models.dnsmos import DNSMOS
 
                     score_noise = cache(DNSMOS().score)
                 records.append(Record(

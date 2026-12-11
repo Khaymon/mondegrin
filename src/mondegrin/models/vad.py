@@ -6,9 +6,8 @@ import soundfile as sf
 from scipy.signal import resample_poly
 from silero_vad import get_speech_timestamps, load_silero_vad
 
-from .records import SpeechActivity
-
-SAMPLE_RATE = 16_000
+from ..audio import SAMPLE_RATE
+from ..records import SpeechActivity
 
 
 class SileroVAD:

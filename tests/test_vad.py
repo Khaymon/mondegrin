@@ -4,7 +4,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from mondegrin.vad import SileroVAD
+from mondegrin.models.vad import SileroVAD
 
 
 class SileroVADTests(unittest.TestCase):

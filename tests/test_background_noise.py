@@ -1,14 +1,32 @@
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
 
-from mondegrin.dnsmos import DNSMOS
+from mondegrin.models.dnsmos import DNSMOS
 
 
 class BackgroundNoiseTests(unittest.TestCase):
+    def setUp(self):
+        weights = Path(__file__).resolve().parents[1] / "models" / "sig_bak_ovr.onnx"
+        self.enterContext(patch.dict(os.environ, MONDEGRIN_DNSMOS_MODEL_PATH=str(weights)))
+
+    def test_model_path_required(self):
+        del os.environ["MONDEGRIN_DNSMOS_MODEL_PATH"]
+        with self.assertRaisesRegex(ValueError, "MONDEGRIN_DNSMOS_MODEL_PATH"):
+            DNSMOS()
+
+    def test_requested_cuda_must_be_active(self):
+        with patch.dict(os.environ, MONDEGRIN_DNSMOS_DEVICE="cuda"), patch(
+            "mondegrin.models.dnsmos.ort.get_available_providers", return_value=["CPUExecutionProvider"]
+        ), patch("mondegrin.models.dnsmos.ort.InferenceSession") as session, self.assertRaisesRegex(ValueError, "CUDA is unavailable"):
+            session.return_value.get_providers.return_value = ["CPUExecutionProvider"]
+            DNSMOS()
+
     def test_short_stereo_and_empty_audio(self):
         scorer = DNSMOS()
         with TemporaryDirectory() as tmp:

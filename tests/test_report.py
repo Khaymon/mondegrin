@@ -53,7 +53,7 @@ class ReportTests(unittest.TestCase):
         class AnnotatedLines(ByLine):
             requirements = [Requirement.VAD]
 
-        with patch("mondegrin.vad.SileroVAD") as vad:
+        with patch("mondegrin.models.vad.SileroVAD") as vad:
             self.run_cli()
             vad.assert_not_called()
             vad.return_value.detect.return_value = SpeechActivity(total_samples=10, intervals=[(1, 5)])
@@ -70,7 +70,7 @@ class ReportTests(unittest.TestCase):
 
     def test_background_noise_cache_cutoff_and_example(self):
         self.cfg.write_text("aspects: [{name: background_noise}, {name: reference_length}]")
-        with patch("mondegrin.dnsmos.DNSMOS") as model:
+        with patch("mondegrin.models.dnsmos.DNSMOS") as model:
             model.return_value.score.return_value = 2.75
             html = self.run_cli("--config", self.cfg)
             model.return_value.score.assert_called_once_with(self.wav)

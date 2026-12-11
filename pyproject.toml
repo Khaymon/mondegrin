@@ -10,14 +10,25 @@ requires-python = ">=3.13"
 dependencies = [
     "jinja2>=3.1",
     "numpy>=2.5.5",
-    "onnxruntime>=1.32.0",
     "pydantic>=2,<3",
+    "python-dotenv>=1.2.4",
     "pyyaml>=6,<7",
     "scipy>=1.15",
     "silero-vad>=6.3,<7",
     "soundfile>=0.13,<1",
     "torch>=2.6",
 ]
+
+[project.optional-dependencies]
+cpu = ["onnxruntime>=1.32.0"]
+cuda = ["onnxruntime-gpu[cuda,cudnn]>=1.32,<1.33"]
+
+[dependency-groups]
+cpu = ["mondegrin[cpu]"]
+
+[tool.uv]
+default-groups = ["cpu"]
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
@@ -31,5 +42,11 @@ explicit = true
 mondegrin = "mondegrin:main"
 
 [build-system]
-requires = ["uv_build>=0.12.5,<0.13.0"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/mondegrin", "models", "tests", "README.md", "pyproject.toml"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"models" = "mondegrin/models/assets"
