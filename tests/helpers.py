@@ -34,7 +34,7 @@ class ByLine(Aspect):
 @dataclass
 class FakeModel(AudioModel):
     input_format: AudioFormat
-    resource: Resource
+    device: Resource
     fields: frozenset[str]
     predict: Callable
 

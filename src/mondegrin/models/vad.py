@@ -12,7 +12,7 @@ class SileroVAD(AudioModel):
     """Detect speech in audio files using one locally loaded model."""
 
     input_format = MONO_16K
-    resource = Resource.CPU
+    device = Resource.CPU
     fields = frozenset({"speech_activity"})
 
     def __init__(self):

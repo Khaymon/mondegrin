@@ -118,7 +118,7 @@ class ReportTests(unittest.TestCase):
             "aspects: [{name: background_noise}, {name: speech_quality}, {name: overall_quality}]"
         )
         model = object.__new__(DNSMOS)
-        model.resource = Resource.CPU
+        model.device = Resource.CPU
         with (
             patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
             patch.object(model, "annotate") as annotate,

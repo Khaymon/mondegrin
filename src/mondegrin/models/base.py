@@ -17,7 +17,7 @@ class Resource(StrEnum):
 
 class AudioModel(ABC):
     input_format: AudioFormat
-    resource: Resource
+    device: Resource
     fields: frozenset[str]
 
     @abstractmethod

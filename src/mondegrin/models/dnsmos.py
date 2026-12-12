@@ -59,10 +59,10 @@ class DNSMOS(AudioModel):
         settings = settings or DNSMOSSettings()
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
-        device = settings.device
+        requested_device = settings.device
         providers = [CPU_PROVIDER_NAME]
         if (
-            device != Resource.CPU
+            requested_device != Resource.CPU
             and GPU_PROVIDER_NAME in ort.get_available_providers()
         ):
             ort.preload_dlls(directory="")
@@ -70,12 +70,12 @@ class DNSMOS(AudioModel):
         self.session = ort.InferenceSession(
             str(settings.model_path), options, providers=providers
         )
-        self.resource = (
+        self.device = (
             Resource.GPU
             if GPU_PROVIDER_NAME in self.session.get_providers()
             else Resource.CPU
         )
-        if device == Resource.GPU and self.resource != Resource.GPU:
+        if requested_device == Resource.GPU and self.device != Resource.GPU:
             raise ValueError(
                 "DNSMOS GPU is unavailable. Check the NVIDIA driver and install "
                 "ONNX Runtime GPU in a separate environment (see README)."

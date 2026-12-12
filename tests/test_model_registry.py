@@ -26,7 +26,7 @@ class RegistryTests(unittest.TestCase):
             REGISTRY[Requirement.DNSMOS].assert_not_called()
 
     def test_dnsmos_uses_active_provider(self):
-        for providers, resource in [
+        for providers, device in [
             ([CPU_PROVIDER_NAME], Resource.CPU),
             ([GPU_PROVIDER_NAME, CPU_PROVIDER_NAME], Resource.GPU),
         ]:
@@ -43,7 +43,7 @@ class RegistryTests(unittest.TestCase):
                 model = DNSMOS(
                     DNSMOSSettings(model_path=__file__, device=Resource.AUTO)
                 )
-                self.assertIs(model.resource, resource)
+                self.assertIs(model.device, device)
 
     def test_invalid_fields(self):
         for fields in ({"audio"}, {"unknown"}, {"speech_activity"}):
