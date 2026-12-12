@@ -7,12 +7,7 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from mondegrin.models.registry import Requirement
-from mondegrin.records import Record
-
-
-class NameMention(BaseModel):
-    text: str
-    correct: bool
+from mondegrin.records import NameMention, Record
 
 
 class Partition(BaseModel):

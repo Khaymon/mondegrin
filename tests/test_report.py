@@ -82,7 +82,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         return self.out.read_text()
 
-    @patch("mondegrin.aspects.named_entity_presence.load_tagger")
+    @patch("mondegrin.models.english_names.load_tagger")
     def test_name_mention_report(self, load):
         self.write_dataset([("Alice joined AT&T", "Alice joined"), ("hi", "hi")])
         self.cfg.write_text(
@@ -92,7 +92,7 @@ class ReportTests(unittest.TestCase):
             SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
             SimpleNamespace(label_="ORG", start_char=13, end_char=17),
         ]
-        load.return_value.pipe.return_value = [
+        load.return_value.side_effect = [
             SimpleNamespace(ents=entities),
             SimpleNamespace(ents=[]),
         ]
@@ -100,7 +100,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("1 / 2 (50.00%)", html)
         self.assertEqual(html.count("AT&amp;T · missed"), 1)
         self.assertIn("Alice · correct", html)
-        load.return_value.pipe.return_value = [SimpleNamespace(ents=[])] * 2
+        load.return_value.side_effect = [SimpleNamespace(ents=[])] * 2
         self.assertIn("0 / 0 (—)", self.run_cli())
 
     def test_lexical_rarity_report(self):

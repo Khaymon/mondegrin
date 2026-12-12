@@ -17,7 +17,17 @@ class AudioAnnotations(BaseModel):
     speech_activity: SpeechActivity | None = None
 
 
+class NameMention(BaseModel):
+    text: str
+    correct: bool
+
+
+class TextAnnotations(BaseModel):
+    name_mentions: list[NameMention] | None = None
+
+
 class Record(BaseModel):
+    text_annotations: TextAnnotations = Field(default_factory=TextAnnotations)
     line: PositiveInt
     audio: Path
     reference: str

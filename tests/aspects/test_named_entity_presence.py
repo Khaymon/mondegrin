@@ -1,6 +1,6 @@
 import unittest
 
-from mondegrin.aspects.named_entity_presence import score_mentions
+from mondegrin.models.english_names import score_mentions
 
 
 class MentionScoreTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class MentionScoreTests(unittest.TestCase):
     def test_missing_model_has_setup_hint(self):
         from unittest.mock import patch
 
-        from mondegrin.aspects.named_entity_presence import load_tagger
+        from mondegrin.models.english_names import load_tagger
 
         with patch.dict("sys.modules", {"en_core_web_sm": None}):
             with self.assertRaisesRegex(ValueError, "uv sync --extra names"):

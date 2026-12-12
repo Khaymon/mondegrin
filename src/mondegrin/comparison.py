@@ -7,8 +7,7 @@ from random import Random
 from pydantic import BaseModel
 
 from mondegrin.aspects import Partition
-from mondegrin.aspects.base import NameMention
-from mondegrin.records import Record
+from mondegrin.records import NameMention, Record
 
 
 class GroupStats(BaseModel):

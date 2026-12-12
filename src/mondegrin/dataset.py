@@ -10,9 +10,10 @@ from pathlib import Path
 from tqdm import tqdm
 
 from mondegrin.alignment import align, words
+from mondegrin.models.base import AudioModel, TextModel
 from mondegrin.models.pool import InferenceError, InferencePool
 from mondegrin.models.registry import Requirement, build_models
-from mondegrin.records import AudioAnnotations, Record
+from mondegrin.records import AudioAnnotations, Record, TextAnnotations
 
 
 def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
@@ -38,13 +39,15 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
 def prepare_records(
     path: Path, *, requirements: Collection[Requirement] = ()
 ) -> tuple[list[Record], int]:
-    """Prepare scored records with requested audio annotations and return the excluded row count."""
+    """Prepare scored records with requested model annotations and return the excluded row count."""
     models = build_models(requirements)
+    audio_models = [model for model in models if isinstance(model, AudioModel)]
+    text_models = [model for model in models if isinstance(model, TextModel)]
     records: list[Record] = []
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
-        InferencePool(models) if models else nullcontext() as pool,
+        InferencePool(audio_models) if audio_models else nullcontext() as pool,
     ):
         total = None
         if sys.stderr.isatty() and source.seekable():
@@ -74,6 +77,11 @@ def prepare_records(
                         length=len(ref),
                         errors=distance,
                     )
+                    if text_models:
+                        fields = {}
+                        for model in text_models:
+                            fields.update(model.run(reference, prediction))
+                        record.text_annotations = TextAnnotations.model_validate(fields)
                 except (ValueError, wave.Error, EOFError, OSError) as exc:
                     if pool:
                         pool.finish(before_line=line)

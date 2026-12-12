@@ -11,7 +11,7 @@ from helpers import FakeModel
 
 from mondegrin import dataset
 from mondegrin.audio import MONO_16K
-from mondegrin.models.base import Resource
+from mondegrin.models.base import Resource, TextModel
 from mondegrin.models.registry import REGISTRY, Requirement
 
 
@@ -66,6 +66,42 @@ class AnalysisInferenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [r.annotations.speech_activity.total_samples for r in records], [32, 32]
+        )
+
+    def test_text_model_receives_each_included_transcript_pair(self):
+        class PairModel(TextModel):
+            fields = frozenset({"name_mentions"})
+
+            def annotate(self, target, prediction):
+                return {
+                    "name_mentions": [{"text": target, "correct": target == prediction}]
+                }
+
+        self.dataset.write_text(
+            "\n".join(
+                [
+                    self.row("Alice!", "Alice!"),
+                    self.row("", "skip"),
+                    self.row("Alice!", "Bob"),
+                ]
+            )
+        )
+        with (
+            patch.dict(REGISTRY, {Requirement.ENGLISH_NAMES: PairModel}),
+            patch("mondegrin.dataset.InferencePool") as pool,
+        ):
+            records, excluded = dataset.prepare_records(
+                self.dataset, requirements=[Requirement.ENGLISH_NAMES]
+            )
+        pool.assert_not_called()
+        self.assertEqual(excluded, 1)
+        self.assertEqual(
+            [
+                (r.line, m.text, m.correct)
+                for r in records
+                for m in r.text_annotations.name_mentions
+            ],
+            [(1, "Alice!", True), (3, "Alice!", False)],
         )
 
     def test_earliest_failure(self):
