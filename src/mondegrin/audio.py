@@ -8,8 +8,6 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-SAMPLE_RATE = 16_000
-
 
 @dataclass(frozen=True)
 class AudioFormat:
@@ -17,7 +15,7 @@ class AudioFormat:
     mono: bool
 
 
-MONO_16K = AudioFormat(SAMPLE_RATE, True)
+MONO_16K = AudioFormat(rate=16_000, mono=True)
 
 
 def prepare_audio(

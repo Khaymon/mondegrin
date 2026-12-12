@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from silero_vad import get_speech_timestamps, load_silero_vad
 
-from mondegrin.audio import MONO_16K, SAMPLE_RATE, prepare_audio
+from mondegrin.audio import MONO_16K, prepare_audio
 from mondegrin.models.base import AudioModel
 from mondegrin.records import SpeechActivity
 
@@ -30,7 +30,7 @@ class SileroVAD(AudioModel):
         segments = get_speech_timestamps(
             samples.copy(),  # Silero converts this buffer to a writable Torch tensor.
             self._model,
-            sampling_rate=SAMPLE_RATE,
+            sampling_rate=MONO_16K.rate,
             threshold=0.5,
             min_silence_duration_ms=100,
             min_speech_duration_ms=0,

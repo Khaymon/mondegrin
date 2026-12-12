@@ -8,7 +8,7 @@ import onnxruntime as ort
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mondegrin.audio import MONO_16K, SAMPLE_RATE, prepare_audio
+from mondegrin.audio import MONO_16K, prepare_audio
 from mondegrin.models.base import AudioModel
 
 WINDOW = 144_160
@@ -25,7 +25,7 @@ CUDA_PROVIDER = (
 
 def _hop_count(sample_count: int) -> int:
     # Match dnsmos_local.py, including its rounding before the hop count.
-    return int(sample_count // SAMPLE_RATE - 9.01) + 1
+    return int(sample_count // MONO_16K.rate - 9.01) + 1
 
 
 class DNSMOSScores(NamedTuple):
@@ -107,7 +107,7 @@ class DNSMOS(AudioModel):
         )
 
     def _score_window(self, samples: np.ndarray, hop: int) -> DNSMOSScores:
-        start = hop * SAMPLE_RATE
+        start = hop * MONO_16K.rate
         window = samples[start : start + WINDOW]
         prediction = self.session.run(None, {"input_1": window[None, :]})
         sig, bak, ovrl = map(float, prediction[0][0])
