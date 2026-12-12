@@ -12,7 +12,7 @@ from mondegrin.models.dnsmos import DNSMOS
 
 class BackgroundNoiseTests(unittest.TestCase):
     def setUp(self):
-        weights = Path(__file__).resolve().parents[1] / "models" / "sig_bak_ovr.onnx"
+        weights = Path(__file__).resolve().parents[2] / "models" / "sig_bak_ovr.onnx"
         self.enterContext(patch.dict(os.environ, MONDEGRIN_DNSMOS_MODEL_PATH=os.getenv("MONDEGRIN_DNSMOS_MODEL_PATH", str(weights))))
 
     def test_model_path_required(self):
