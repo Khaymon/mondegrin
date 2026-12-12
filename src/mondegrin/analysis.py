@@ -5,7 +5,6 @@ import sys
 import wave
 from collections import Counter
 from collections.abc import Collection
-from enum import StrEnum
 from functools import cache
 from pathlib import Path
 
@@ -13,13 +12,9 @@ from tqdm import tqdm
 
 from mondegrin.alignment import align, words
 from mondegrin.models.dnsmos import DNSMOS
+from mondegrin.models.registry import Requirement
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import Record
-
-
-class Requirement(StrEnum):
-    DNSMOS = "dnsmos"
-    VAD = "vad"
 
 
 def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
