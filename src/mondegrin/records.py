@@ -11,6 +11,7 @@ class SpeechActivity(BaseModel):
 
 
 class AudioAnnotations(BaseModel):
+    overlapping_speech_ratio: FiniteFloat | None = Field(default=None, ge=0, le=1)
     speech_quality_sig: FiniteFloat | None = None
     overall_quality_ovrl: FiniteFloat | None = None
     background_noise_bak: FiniteFloat | None = None
