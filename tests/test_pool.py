@@ -9,7 +9,7 @@ import numpy as np
 from helpers import FakeModel
 
 from mondegrin.audio import MONO_16K
-from mondegrin.models.inference import InferencePool
+from mondegrin.models.pool import InferencePool
 
 
 class InferenceTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class InferenceTests(unittest.TestCase):
         path = Path("clip")
         with (
             patch(
-                "mondegrin.models.inference.prepare_audio",
+                "mondegrin.models.pool.prepare_audio",
                 return_value={MONO_16K: samples},
             ) as read,
             InferencePool(models) as pool,
@@ -59,7 +59,7 @@ class InferenceTests(unittest.TestCase):
         model = FakeModel(MONO_16K, "cpu", frozenset(), annotate)
         with (
             patch(
-                "mondegrin.models.inference.prepare_audio",
+                "mondegrin.models.pool.prepare_audio",
                 return_value={MONO_16K: np.zeros(3)},
             ) as read,
             InferencePool([model]) as pool,
@@ -93,7 +93,7 @@ class InferenceTests(unittest.TestCase):
         ]
         with (
             patch(
-                "mondegrin.models.inference.prepare_audio",
+                "mondegrin.models.pool.prepare_audio",
                 return_value={MONO_16K: np.zeros(3)},
             ) as read,
             InferencePool(models) as pool,
@@ -135,7 +135,7 @@ class InferenceTests(unittest.TestCase):
             FakeModel(MONO_16K, "gpu", frozenset(), gpu),
         ]
         with (
-            patch("mondegrin.models.inference.prepare_audio", prepare),
+            patch("mondegrin.models.pool.prepare_audio", prepare),
             InferencePool(models) as pool,
         ):
             for i in range(1, 5):
@@ -164,7 +164,7 @@ class InferenceTests(unittest.TestCase):
 
         model = FakeModel(MONO_16K, "cpu", frozenset(), annotate)
         with (
-            patch("mondegrin.models.inference.prepare_audio", prepare),
+            patch("mondegrin.models.pool.prepare_audio", prepare),
             InferencePool([model, model]) as pool,
         ):
             for i in range(8):
