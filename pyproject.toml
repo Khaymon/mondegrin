@@ -31,6 +31,7 @@ lint = [
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -39,6 +40,12 @@ explicit = true
 
 [project.scripts]
 mondegrin = "mondegrin:app"
+
+[project.optional-dependencies]
+names = [
+    "en-core-web-sm",
+    "spacy==3.8.21",
+]
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
