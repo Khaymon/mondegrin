@@ -1,12 +1,19 @@
 """Word normalization and Levenshtein alignment."""
 
+import re
 import unicodedata
 
 
-def words(text):
-    return "".join(
-        " " if unicodedata.category(c).startswith("P") else c for c in text.casefold()
-    ).split()
+def word_matches(text: str):
+    """Match words at their original offsets, before case folding can expand them."""
+    separated = "".join(
+        " " if unicodedata.category(c).startswith("P") else c for c in text
+    )
+    return re.finditer(r"\S+", separated)
+
+
+def words(text: str) -> list[str]:
+    return [match.group().casefold() for match in word_matches(text)]
 
 
 def align(reference, prediction, *, traceback=False):
