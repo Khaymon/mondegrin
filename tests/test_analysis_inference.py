@@ -46,6 +46,11 @@ class AnalysisInferenceTests(unittest.TestCase):
         )
 
     def test_earliest_failure(self):
+        for model_fails in (False, True):
+            with self.subTest(model_fails=model_fails):
+                self.check_earliest_failure(model_fails)
+
+    def check_earliest_failure(self, model_fails):
         release = Event()
         self.dataset.write_text("\n" + self.row("one", "") + "\ninvalid")
         parse = analysis._parse_row
@@ -55,17 +60,27 @@ class AnalysisInferenceTests(unittest.TestCase):
                 release.set()
             return parse(raw, directory)
 
-        def fail(samples):
+        def annotate(samples):
             self.assertTrue(release.wait(5))
-            raise ValueError("model failed")
+            if model_fails:
+                raise ValueError("model failed")
+            return {"speech_activity": None}
 
-        model = FakeModel(MONO_16K, Resource.CPU, frozenset({"speech_activity"}), fail)
+        model = FakeModel(
+            MONO_16K, Resource.CPU, frozenset({"speech_activity"}), annotate
+        )
         with (
             patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
             patch.object(analysis, "_parse_row", parse_row),
-            self.assertRaisesRegex(ValueError, "line 2: model failed"),
+            self.assertRaises(ValueError) as error,
         ):
             analysis.load(self.dataset, requirements=[Requirement.VAD])
+
+        if model_fails:
+            self.assertIn("line 2: model failed", str(error.exception))
+        else:
+            self.assertIn(f"{self.dataset}, line 3:", str(error.exception))
+            self.assertIsInstance(error.exception.__cause__, json.JSONDecodeError)
 
     def test_invalid_score_precedes_later_parse_error(self):
         self.dataset.write_text(self.row("one", "") + "\ninvalid")

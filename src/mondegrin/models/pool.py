@@ -87,11 +87,7 @@ class InferencePool(ExitStack):
 
     def _collect(self, path: Path) -> None:
         job = self.pending[path]
-        try:
-            self.results[path] = job.future.result()
-        except InferenceError:
-            self.finish(before_line=job.line)
-            raise
+        self.results[path] = job.future.result()
         del self.pending[path]
 
     def submit(self, path: Path, line: int) -> None:
@@ -108,6 +104,7 @@ class InferencePool(ExitStack):
             )
         for previous, job in list(self.pending.items()):
             if job.future.done():
+                self.check_failure()
                 self._collect(previous)
         self.check_failure()
         try:

@@ -9,7 +9,7 @@ A general failure resolver could accept errors from both the loader and workers.
 ## Changes
 
 - Make _collect consume one future. The loader submits paths in dataset order, so finish can walk pending jobs once and propagate the first failure it encounters.
-- In submit, collect completed successful jobs opportunistically. Leave completed failed jobs for the existing check_failure call immediately after the scan. A worker publishes its failure before its future completes, so this check can settle earlier jobs before raising.
+- In submit, collect completed successful jobs opportunistically. After observing a completed future, call check_failure before collecting it. A worker publishes its model failure before its future completes, so this check can settle earlier jobs before raising. Other exceptions still propagate from the future.
 - In load, handle row parsing errors where their source line is known and settle earlier jobs before raising. Format inference errors once around the row loop and final finish. Keep inference errors distinct from ordinary row errors because InferenceError subclasses ValueError.
 
 ## Verification
