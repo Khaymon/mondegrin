@@ -12,7 +12,7 @@ from tqdm import tqdm
 from mondegrin.alignment import align, words
 from mondegrin.models.pool import InferenceError, InferencePool
 from mondegrin.models.registry import Requirement, build_models
-from mondegrin.records import AudioAnnotations, Record
+from mondegrin.records import Record
 
 
 def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
@@ -38,9 +38,10 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
 def prepare_records(
     path: Path, *, requirements: Collection[Requirement] = ()
 ) -> tuple[list[Record], int]:
-    """Prepare scored records with requested audio annotations and return the excluded row count."""
+    """Prepare scored records with requested model annotations and return the excluded row count."""
     models = build_models(requirements)
     records: list[Record] = []
+    seen_paths: set[Path] = set()
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
@@ -65,6 +66,9 @@ def prepare_records(
                     if not ref:
                         excluded += 1
                         continue
+                    if audio in seen_paths:
+                        raise ValueError(f"Duplicate audio path: {audio}")
+                    seen_paths.add(audio)
                     distance, _ = align(ref, words(prediction))
                     record = Record(
                         line=line,
@@ -76,20 +80,15 @@ def prepare_records(
                     )
                 except (ValueError, wave.Error, EOFError, OSError) as exc:
                     if pool:
-                        pool.finish(before_line=line)
+                        pool.finish()
                     raise ValueError(f"{path}, line {line}: {exc}") from exc
                 if pool:
-                    pool.submit(audio, line)
+                    pool.submit(audio, line, reference, prediction)
                 records.append(record)
             annotations = pool.finish() if pool else {}
         except InferenceError as exc:
             raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
     if annotations:
         for record in records:
-            try:
-                record.annotations = AudioAnnotations.model_validate(
-                    annotations[record.audio]
-                )
-            except ValueError as exc:
-                raise ValueError(f"{path}, line {record.line}: {exc}") from exc
+            record.annotations = annotations[record.audio]
     return records, excluded

@@ -17,6 +17,21 @@ class AudioAnnotations(BaseModel):
     speech_activity: SpeechActivity | None = None
 
 
+class TagMention(BaseModel):
+    label: str
+    text: str
+    correct: bool
+
+
+class TextAnnotations(BaseModel):
+    tag_mentions: list[TagMention] | None = None
+
+
+class Annotations(BaseModel):
+    audio: AudioAnnotations = Field(default_factory=AudioAnnotations)
+    text: TextAnnotations = Field(default_factory=TextAnnotations)
+
+
 class Record(BaseModel):
     line: PositiveInt
     audio: Path
@@ -24,4 +39,4 @@ class Record(BaseModel):
     prediction: str
     length: PositiveInt
     errors: NonNegativeInt
-    annotations: AudioAnnotations = Field(default_factory=AudioAnnotations)
+    annotations: Annotations = Field(default_factory=Annotations)

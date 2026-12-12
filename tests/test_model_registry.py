@@ -65,4 +65,4 @@ class RegistryTests(unittest.TestCase):
                 ),
                 self.assertRaises(ValueError),
             ):
-                build_models(list(Requirement))
+                build_models([Requirement.VAD, Requirement.DNSMOS])

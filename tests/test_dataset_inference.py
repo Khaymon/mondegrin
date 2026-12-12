@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from threading import Event
+from threading import Event, get_ident
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -11,7 +11,7 @@ from helpers import FakeModel
 
 from mondegrin import dataset
 from mondegrin.audio import MONO_16K
-from mondegrin.models.base import Resource
+from mondegrin.models.base import Resource, TextModel
 from mondegrin.models.registry import REGISTRY, Requirement
 
 
@@ -22,8 +22,13 @@ class AnalysisInferenceTests(unittest.TestCase):
         self.dataset = Path(tmp.name, "records.jsonl")
         sf.write(self.dataset.with_name("clip.wav"), np.zeros(32), 16000)
 
-    def row(self, ref, hyp):
-        return json.dumps(dict(audio="clip.wav", reference=ref, prediction=hyp))
+    def row(self, ref, hyp, audio=None):
+        if audio is None:
+            audio = f"record-{len(list(self.dataset.parent.glob('record-*.wav')))}.wav"
+            self.dataset.with_name(audio).hardlink_to(
+                self.dataset.with_name("clip.wav")
+            )
+        return json.dumps(dict(audio=audio, reference=ref, prediction=hyp))
 
     def test_records_preserve_input(self):
         self.dataset.write_text(
@@ -45,27 +50,95 @@ class AnalysisInferenceTests(unittest.TestCase):
             [(2, "one", 0), (4, "two words", 1)],
         )
 
-    def test_rows_sharing_audio_keep_their_own_transcripts(self):
+    def test_duplicate_paths_report_the_input_line(self):
         self.dataset.write_text(
-            self.row("one", "one") + "\n" + self.row("two words", "")
+            self.row("one", "one", "clip.wav") + "\n" + self.row("two", "", "clip.wav")
         )
+        with self.assertRaisesRegex(ValueError, "line 2: Duplicate audio path"):
+            dataset.prepare_records(self.dataset)
+
+    def test_text_model_receives_each_included_transcript_pair(self):
+        worker_threads = []
+
+        class PairModel(TextModel):
+            fields = frozenset({"tag_mentions"})
+
+            def annotate(self, target, prediction):
+                worker_threads.append(get_ident())
+                return {
+                    "tag_mentions": [
+                        {
+                            "label": "PERSON",
+                            "text": target,
+                            "correct": target == prediction,
+                        }
+                    ]
+                }
+
+        self.dataset.write_text(
+            "\n".join(
+                [
+                    self.row("Alice!", "Alice!"),
+                    self.row("", "skip"),
+                    self.row("Alice!", "Bob"),
+                ]
+            )
+        )
+        with (
+            patch.dict(REGISTRY, {Requirement.NER_TAGGER: PairModel}),
+            patch("mondegrin.models.pool.prepare_audio") as read,
+        ):
+            records, excluded = dataset.prepare_records(
+                self.dataset, requirements=[Requirement.NER_TAGGER]
+            )
+        read.assert_not_called()
+        self.assertNotIn(get_ident(), worker_threads)
+        self.assertEqual(excluded, 1)
+        self.assertEqual(
+            [
+                (r.line, m.text, m.correct)
+                for r in records
+                for m in r.annotations.text.tag_mentions
+            ],
+            [(1, "Alice!", True), (3, "Alice!", False)],
+        )
+
+    def test_audio_and_text_annotations_for_unique_paths(self):
+        from types import SimpleNamespace
+
+        from mondegrin.aspects import NamedEntityPresence
+
+        self.dataset.write_text(self.row("May", "May") + "\n" + self.row("May", "June"))
         predict = Mock(
             return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
         )
-        model = FakeModel(
+        audio = FakeModel(
             MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
         )
-        with patch.dict(REGISTRY, {Requirement.VAD: lambda: model}):
+        with (
+            patch.dict(REGISTRY, {Requirement.VAD: lambda: audio}),
+            patch("mondegrin.models.ner_tagger.load_tagger") as load,
+        ):
+            load.return_value.return_value.ents = [
+                SimpleNamespace(label_="DATE", start_char=0, end_char=3)
+            ]
             records, _ = dataset.prepare_records(
-                self.dataset, requirements=[Requirement.VAD]
+                self.dataset, requirements=[Requirement.VAD, Requirement.NER_TAGGER]
             )
-        predict.assert_called_once()
+        self.assertEqual(predict.call_count, 2)
         self.assertEqual(
-            [(r.reference, r.prediction, r.errors) for r in records],
-            [("one", "one", 0), ("two words", "", 2)],
+            [r.annotations.audio.speech_activity.total_samples for r in records],
+            [32, 32],
+        )
+        mentions = [r.annotations.text.tag_mentions[0] for r in records]
+        self.assertEqual(
+            [(m.label, m.correct) for m in mentions], [("DATE", True), ("DATE", False)]
         )
         self.assertEqual(
-            [r.annotations.speech_activity.total_samples for r in records], [32, 32]
+            NamedEntityPresence(tags=["PERSON", "ORG"])
+            .group(records)
+            .groups["No detected PERSON, ORG"],
+            records,
         )
 
     def test_earliest_failure(self):

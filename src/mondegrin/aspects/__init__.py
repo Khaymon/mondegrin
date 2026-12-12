@@ -12,6 +12,7 @@ from mondegrin.aspects.background_noise import (
 )
 from mondegrin.aspects.base import Aspect, Partition
 from mondegrin.aspects.lexical_rarity import LexicalRarity
+from mondegrin.aspects.named_entity_presence import NamedEntityPresence
 from mondegrin.aspects.non_speech_ratio import NonSpeechRatio
 from mondegrin.aspects.reference_length import ReferenceLength
 from mondegrin.aspects.words_per_second import WordsPerSecond
@@ -20,6 +21,7 @@ ConfiguredAspect = Annotated[
     AudioLength
     | BackgroundNoise
     | LexicalRarity
+    | NamedEntityPresence
     | NonSpeechRatio
     | OverallQuality
     | ReferenceLength
@@ -34,6 +36,7 @@ __all__ = [
     "AudioLength",
     "BackgroundNoise",
     "LexicalRarity",
+    "NamedEntityPresence",
     "NonSpeechRatio",
     "OverallQuality",
     "SpeechQuality",

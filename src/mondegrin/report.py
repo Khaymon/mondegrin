@@ -4,7 +4,14 @@ import random
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from mondegrin.alignment import align, words
+from mondegrin.aspects.base import Aspect
+from mondegrin.aspects.named_entity_presence import NamedEntityPresence
 from mondegrin.comparison import AspectResult
+
+
+def mention_counts(aspect: NamedEntityPresence, result):
+    groups = [aspect.mentions(r) for g in result.groups.values() for r in g.records]
+    return sum(m.correct for group in groups for m in group), sum(map(len, groups))
 
 
 def examples(group):
@@ -23,14 +30,14 @@ def examples(group):
 
 
 def render(
-    name: str, results: list[tuple[str, AspectResult]], excluded: int, minimum: int
+    name: str, results: list[tuple[Aspect, AspectResult]], excluded: int, minimum: int
 ) -> str:
     corpus_groups = results[0][1].groups.values() if results else ()
     errors = sum(g.errors for g in corpus_groups)
     words_total = sum(g.words for g in corpus_groups)
     findings = [
-        (index, group_index, title, label, group)
-        for index, (title, result) in enumerate(results, start=1)
+        (index, group_index, aspect.title, label, group)
+        for index, (aspect, result) in enumerate(results, start=1)
         for group_index, (label, group) in enumerate(result.groups.items(), start=1)
         if label in result.problems
     ]
@@ -49,6 +56,7 @@ def render(
         results=results,
         findings=findings,
         examples=examples,
+        mention_counts=mention_counts,
         minimum=minimum,
         excluded=excluded,
         errors=errors,

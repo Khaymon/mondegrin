@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import patch
 
@@ -53,16 +54,17 @@ class ReportTests(unittest.TestCase):
         self.write_dataset(rows)
 
     def write_dataset(self, rows):
-        self.data.write_text(
-            "\n".join(
+        lines = []
+        for i, (reference, prediction) in enumerate(rows):
+            clip = self.wav.with_name(f"clip-{i}.wav")
+            if not clip.exists():
+                clip.hardlink_to(self.wav)
+            lines.append(
                 json.dumps(
-                    dict(
-                        audio=self.wav.name, reference=reference, prediction=prediction
-                    )
+                    dict(audio=clip.name, reference=reference, prediction=prediction)
                 )
-                for reference, prediction in rows
             )
-        )
+        self.data.write_text("\n".join(lines))
 
     def invoke_cli(self, *args):
         return CliRunner().invoke(
@@ -80,6 +82,54 @@ class ReportTests(unittest.TestCase):
         result = self.invoke_cli("--config", self.cfg, *args)
         self.assertEqual(result.exit_code, 0, result.output)
         return self.out.read_text()
+
+    @patch("mondegrin.models.ner_tagger.load_tagger")
+    def test_name_mention_report(self, load):
+        self.write_dataset([("Alice joined AT&T", "Alice joined"), ("hi", "hi")])
+        self.cfg.write_text(
+            "aspects: [{type: named_entity_presence, tags: [PERSON, ORG]}, {type: reference_length}]"
+        )
+        entities = [
+            SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
+            SimpleNamespace(label_="ORG", start_char=13, end_char=17),
+        ]
+        load.return_value.side_effect = [
+            SimpleNamespace(ents=entities),
+            SimpleNamespace(ents=[]),
+        ]
+        html = self.run_cli()
+        self.assertIn("Detected PERSON, ORG", html)
+        self.assertIn("1 / 2 (50.00%)", html)
+        self.assertEqual(html.count("AT&amp;T · missed"), 1)
+        self.assertIn("Alice · correct", html)
+        load.return_value.side_effect = [SimpleNamespace(ents=[])] * 2
+        self.assertIn("0 / 0 (—)", self.run_cli())
+
+    @patch("mondegrin.models.ner_tagger.load_tagger")
+    def test_custom_ner_tags_apply_to_groups_counts_and_examples(self, load):
+        self.write_dataset([("Alice visited Paris", "Alice visited")])
+        self.cfg.write_text("aspects: [{type: named_entity_presence, tags: [GPE]}]")
+        load.return_value.return_value.ents = [
+            SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
+            SimpleNamespace(label_="GPE", start_char=14, end_char=19),
+        ]
+        html = self.run_cli()
+        self.assertIn("Detected GPE", html)
+        self.assertIn("No detected GPE", html)
+        self.assertIn("0 / 1 (0.00%)", html)
+        self.assertIn("Paris · missed", html)
+        self.assertNotIn("Alice · correct", html)
+
+    def test_named_entity_tags_required(self):
+        for config in [
+            "{type: named_entity_presence}",
+            "{type: named_entity_presence, tags: []}",
+        ]:
+            with self.subTest(config=config):
+                self.cfg.write_text(f"aspects: [{config}]")
+                result = self.invoke_cli("--config", self.cfg)
+                self.assertEqual(result.exit_code, 1)
+                self.assertIn("tags", result.output)
 
     def test_lexical_rarity_report(self):
         self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])
@@ -122,7 +172,7 @@ class ReportTests(unittest.TestCase):
                         )
                         html = self.run_cli()
                         vad.assert_called_once_with(sequence=True)
-                        annotate.assert_called_once()
+                        self.assertEqual(annotate.call_count, 36)
                         if "non_speech_ratio" in names:
                             self.assertIn("Q(0.25) = 0.6", html)
 
@@ -142,7 +192,7 @@ class ReportTests(unittest.TestCase):
                 "overall_quality_ovrl": 2.5,
             }
             html = self.run_cli()
-            annotate.assert_called_once()
+            self.assertEqual(annotate.call_count, 36)
         for metric, score in [("SIG", 3.25), ("BAK", 2.75), ("OVRL", 2.5)]:
             with self.subTest(metric=metric):
                 self.assertIn(f"{metric} at or below percentile 20", html)

@@ -59,11 +59,13 @@ class InferenceTests(unittest.TestCase):
         ):
             pool.submit(Path("1"), 1)
             self.assertTrue(second_model_started.wait(5))
-            pool.submit(Path("1"), 2)
+            with self.assertRaisesRegex(ValueError, "Duplicate audio path"):
+                pool.submit(Path("1"), 2)
             pool.submit(Path("2"), 3)
             pool.finish()
-            pool.submit(Path("1"), 4)
-            self.assertEqual(pool.finish(), {Path("1"): {}, Path("2"): {}})
+            with self.assertRaisesRegex(ValueError, "Duplicate audio path"):
+                pool.submit(Path("1"), 4)
+            self.assertEqual(set(pool.finish()), {Path("1"), Path("2")})
         self.assertEqual(read.call_count, 2)
         self.assertEqual(len(seen["second"]), 2)
         self.assertEqual(list(map(id, seen["first"])), list(map(id, seen["second"])))
@@ -141,9 +143,7 @@ class InferenceTests(unittest.TestCase):
             self.assertTrue(first_on_gpu.wait(5))
             for i in range(2, 5):
                 pool.submit(Path(str(i)), i)
-            pool.pending[Path("2")].future.add_done_callback(
-                lambda _: later_failed.set()
-            )
+            pool.pending[Path("2")].add_done_callback(lambda _: later_failed.set())
             queued.set()
             self.assertTrue(later_failed.wait(5))
             with self.assertRaisesRegex(ValueError, "earliest failure") as error:

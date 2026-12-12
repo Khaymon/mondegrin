@@ -2,7 +2,7 @@
   <article>
     <div class="clip">
       <div><h3>{{ item.record.audio.name }}</h3><small>Line {{ item.record.line }}</small>
-        {% for label, score in [("BAK", item.record.annotations.background_noise_bak), ("SIG", item.record.annotations.speech_quality_sig), ("OVRL", item.record.annotations.overall_quality_ovrl)] if score is not none %}
+        {% for label, score in [("BAK", item.record.annotations.audio.background_noise_bak), ("SIG", item.record.annotations.audio.speech_quality_sig), ("OVRL", item.record.annotations.audio.overall_quality_ovrl)] if score is not none %}
           · {{ label }} {{ "%.2f"|format(score) }}
         {% endfor %}
       </div>
@@ -18,6 +18,14 @@
         {% endfor %}</tr>
       {% endfor %}
     </table></div>
+    {% set mentions = aspect.mentions(item.record) if aspect.type == "named_entity_presence" else [] %}
+    {% if mentions %}
+      <ul aria-label="Detected name mentions">
+        {% for mention in mentions %}
+          <li>{{ mention.text }} · {{ "correct" if mention.correct else "missed" }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
     <details><summary>Original transcripts</summary>
       <p>Reference: {{ item.record.reference }}<br>Prediction: {{ item.record.prediction }}</p>
     </details>
