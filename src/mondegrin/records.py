@@ -17,5 +17,7 @@ class Record(BaseModel):
     prediction: str
     length: PositiveInt
     errors: NonNegativeInt
+    speech_quality_sig: FiniteFloat | None = None
+    overall_quality_ovrl: FiniteFloat | None = None
     background_noise_bak: FiniteFloat | None = None
     speech_activity: SpeechActivity | None = None

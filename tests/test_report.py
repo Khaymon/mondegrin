@@ -16,6 +16,7 @@ from helpers import ByLine
 from mondegrin import main
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
+from mondegrin.models.dnsmos import DNSMOSScores
 from mondegrin.records import SpeechActivity
 
 
@@ -105,17 +106,21 @@ class ReportTests(unittest.TestCase):
                         if "non_speech_ratio" in names:
                             self.assertIn("Q(0.25) = 0.6", html)
 
-    def test_background_noise_cache_cutoff_and_example(self):
+    def test_dnsmos_aspects_share_scores_and_show_metric_cutoffs(self):
         self.cfg.write_text(
-            "aspects: [{name: background_noise}, {name: reference_length}]"
+            "aspects: [{name: background_noise}, {name: speech_quality}, {name: overall_quality}]"
         )
         with patch("mondegrin.analysis.DNSMOS") as model:
-            model.return_value.score.return_value = 2.75
+            model.return_value.score.return_value = DNSMOSScores(
+                sig=3.25, bak=2.75, ovrl=2.5
+            )
             html = self.run_cli("--config", self.cfg)
             model.return_value.score.assert_called_once_with(self.wav)
-        self.assertIn("BAK at or below percentile 20", html)
-        self.assertIn("Q(0.2) = 2.75", html)
-        self.assertIn("BAK 2.75", html)
+        for metric, score in [("SIG", 3.25), ("BAK", 2.75), ("OVRL", 2.5)]:
+            with self.subTest(metric=metric):
+                self.assertIn(f"{metric} at or below percentile 20", html)
+                self.assertIn(f"Q(0.2) = {score}", html)
+                self.assertIn(f"{metric} {score:.2f}", html)
         self.assertIn("12 errors / 54 reference words", html)
 
     def test_multiple_quantiles_via_yaml_and_cli(self):

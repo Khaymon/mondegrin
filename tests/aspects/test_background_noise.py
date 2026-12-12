@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from mondegrin.models.dnsmos import CPU_PROVIDER_NAME, DNSMOS
+from mondegrin.models.dnsmos import CPU_PROVIDER_NAME, DNSMOS, DNSMOSSettings
 
 
 class BackgroundNoiseTests(unittest.TestCase):
@@ -49,12 +49,29 @@ class BackgroundNoiseTests(unittest.TestCase):
             self.skipTest("DNSMOS integration test requires local weights")
         return DNSMOS()
 
+    def test_each_window_yields_three_calibrated_scores_in_one_call(self):
+        with patch("mondegrin.models.dnsmos.ort.InferenceSession") as session:
+            scorer = DNSMOS(
+                settings=DNSMOSSettings(model_path=Path(__file__), device="cpu")
+            )
+        # Eleven seconds yields two overlapping windows with distinct raw scores.
+        run = session.return_value.run
+        run.side_effect = [[np.array([[1.0, 2.0, 3.0]])], [np.array([[3.0, 4.0, 1.0]])]]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp, "two_windows.wav")
+            sf.write(path, np.zeros(11 * 16000), 16000)
+            scores = scorer.score(path)
+        self.assertEqual(run.call_count, 2)
+        np.testing.assert_allclose(
+            scores, (2.02705906, 3.11473116, 1.93864056), atol=1e-7
+        )
+
     def test_short_stereo_and_empty_audio(self):
         scorer = self.real_scorer()
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "short.wav"
             sf.write(path, np.zeros((800, 2)), 8000)
-            self.assertTrue(np.isfinite(scorer.score(path)))
+            self.assertTrue(np.isfinite(scorer.score(path)).all())
             sf.write(path, np.zeros(0), 16000)
             with self.assertRaisesRegex(ValueError, "Zero-duration"):
                 scorer.score(path)
@@ -70,4 +87,4 @@ class BackgroundNoiseTests(unittest.TestCase):
                     sf.write(
                         path, 0.3 * np.sin(2 * np.pi * 440 * t) * np.exp(-t / 2), 16000
                     )
-                    self.assertAlmostEqual(scorer.score(path), expected, places=4)
+                    self.assertAlmostEqual(scorer.score(path).bak, expected, places=4)

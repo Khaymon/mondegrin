@@ -8,4 +8,6 @@ aspects:
   - name: non_speech_ratio
     quantiles: [0.8]
   - name: background_noise
+  - name: speech_quality
+  - name: overall_quality
   - name: lexical_rarity
