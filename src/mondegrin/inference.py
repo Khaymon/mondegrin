@@ -5,6 +5,9 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
+
+import numpy as np
 
 from mondegrin.audio import prepare_audio
 from mondegrin.models.registry import Adapter
@@ -38,19 +41,49 @@ class InferencePool(ExitStack):
         self.pending: dict[Path, Pending] = {}
         self.results: dict[Path, dict[str, object]] = {}
 
-    def _collect(self, path: Path) -> None:
-        job = self.pending.pop(path)
-        fields = {}
-        try:
+        self.failure: InferenceError | None = None
+        self.lock = Lock()
+        self.callback(self._cancel_pending)
+
+    def _cancel_pending(self) -> None:
+        for job in self.pending.values():
             for future in job.futures:
-                fields.update(future.result())
+                future.cancel()
+
+    def _run(
+        self, adapter: Adapter, samples: np.ndarray, line: int, path: Path
+    ) -> dict[str, object]:
+        with self.lock:
+            if self.failure is not None and line > self.failure.line:
+                return {}
+        try:
+            return adapter.run(samples)
         except Exception as exc:
-            raise InferenceError(job.line, path, exc) from exc
+            error = InferenceError(line, path, exc)
+            with self.lock:
+                if self.failure is None or line < self.failure.line:
+                    self.failure = error
+            raise error from exc
+
+    def check_failure(self) -> None:
+        with self.lock:
+            failure = self.failure
+        if failure is not None:
+            self.finish(before_line=failure.line)
+            raise failure
+
+    def _collect(self, path: Path) -> None:
+        job = self.pending[path]
+        fields = {}
+        for future in job.futures:
+            fields.update(future.result())
+        del self.pending[path]
         self.results[path] = fields
 
     def submit(self, path: Path, line: int) -> None:
         # Every executor processes paths in submission order. Collecting that
         # prefix also reports the earliest failing row when workers disagree.
+        self.check_failure()
         while self.pending:
             oldest = next(iter(self.pending))
             if not all(f.done() for f in self.pending[oldest].futures):
@@ -60,6 +93,7 @@ class InferencePool(ExitStack):
             return
         if len(self.pending) == self.limit:
             self._collect(next(iter(self.pending)))
+        self.check_failure()
         try:
             prepared = prepare_audio(path, self.formats)
         except Exception as exc:
@@ -68,7 +102,9 @@ class InferencePool(ExitStack):
         self.pending[path] = Pending(
             line,
             [
-                self.workers[a.resource].submit(a.run, prepared[a.input_format])
+                self.workers[a.resource].submit(
+                    self._run, a, prepared[a.input_format], line, path
+                )
                 for a in self.adapters
             ],
         )

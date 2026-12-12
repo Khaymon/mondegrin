@@ -64,3 +64,17 @@ class AnalysisInferenceTests(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "line 2: model failed"),
         ):
             analysis.load(self.dataset, requirements=[Requirement.VAD])
+
+    def test_invalid_score_precedes_later_parse_error(self):
+        self.dataset.write_text(self.row("one", "") + "\ninvalid")
+        adapter = Adapter(
+            MONO_16K,
+            "cpu",
+            frozenset({"speech_quality_sig"}),
+            lambda samples: {"speech_quality_sig": float("nan")},
+        )
+        with (
+            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: adapter}),
+            self.assertRaisesRegex(ValueError, "line 1:"),
+        ):
+            analysis.load(self.dataset, requirements=[Requirement.DNSMOS])

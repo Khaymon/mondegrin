@@ -1,7 +1,8 @@
 import unittest
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier, Event
+from threading import Barrier, Event, get_ident
 from unittest.mock import patch
 
 import numpy as np
@@ -73,3 +74,102 @@ class InferenceTests(unittest.TestCase):
             future.result(5)
             self.assertEqual(len(pool.finish()), 5)
             self.assertEqual(read.call_count, 5)
+
+    def test_failed_gpu_stops_admission_while_cpu_is_busy(self):
+        release = Event()
+        failed = Event()
+
+        def cpu(samples):
+            release.wait(5)
+            return {}
+
+        def gpu(samples):
+            raise ValueError("gpu failed")
+
+        adapters = [
+            Adapter(MONO_16K, "cpu", frozenset(), cpu),
+            Adapter(MONO_16K, "gpu", frozenset(), gpu),
+        ]
+        with (
+            patch(
+                "mondegrin.inference.prepare_audio",
+                return_value={MONO_16K: np.zeros(3)},
+            ) as read,
+            InferencePool(adapters) as pool,
+        ):
+            try:
+                pool.submit(Path("first"), 1)
+                pool.pending[Path("first")].futures[1].add_done_callback(
+                    lambda _: failed.set()
+                )
+                self.assertTrue(failed.wait(5))
+                with self.assertRaisesRegex(ValueError, "gpu failed"):
+                    pool.submit(Path("later"), 2)
+                read.assert_called_once()
+            finally:
+                release.set()
+
+    def test_competing_failures_cancel_later_work(self):
+        queued, later_failed = Event(), Event()
+        cpu_lines, gpu_lines = [], []
+
+        def cpu(samples):
+            cpu_lines.append(int(samples[0]))
+            self.assertTrue(later_failed.wait(5))
+            raise ValueError("earliest failure")
+
+        def gpu(samples):
+            line = int(samples[0])
+            gpu_lines.append(line)
+            if line == 2:
+                self.assertTrue(queued.wait(5))
+                raise ValueError("later failure")
+            return {}
+
+        def prepare(path, formats):
+            return {MONO_16K: np.array([int(path.name)])}
+
+        adapters = [
+            Adapter(MONO_16K, "cpu", frozenset(), cpu),
+            Adapter(MONO_16K, "gpu", frozenset(), gpu),
+        ]
+        with (
+            patch("mondegrin.inference.prepare_audio", prepare),
+            InferencePool(adapters) as pool,
+        ):
+            for i in range(1, 5):
+                pool.submit(Path(str(i)), i)
+            pool.pending[Path("2")].futures[1].add_done_callback(
+                lambda _: later_failed.set()
+            )
+            queued.set()
+            with self.assertRaisesRegex(ValueError, "earliest failure") as error:
+                pool.finish()
+            self.assertEqual(error.exception.line, 1)
+        self.assertEqual(cpu_lines, [1])
+        self.assertEqual(gpu_lines, [1, 2])
+
+    def test_single_resource_serializes_and_releases_audio(self):
+        refs, threads = [], []
+
+        def prepare(path, formats):
+            samples = np.zeros(3)
+            refs.append(weakref.ref(samples))
+            return {MONO_16K: samples}
+
+        def annotate(samples):
+            threads.append(get_ident())
+            return {}
+
+        adapter = Adapter(MONO_16K, "cpu", frozenset(), annotate)
+        with (
+            patch("mondegrin.inference.prepare_audio", prepare),
+            InferencePool([adapter, adapter]) as pool,
+        ):
+            for i in range(8):
+                pool.submit(Path(str(i)), i)
+            pool.finish()
+            self.assertEqual(len(threads), 16)
+            self.assertEqual(len(set(threads)), 1)
+            self.assertTrue(all(ref() is None for ref in refs[:-1]))
+        self.assertTrue(all(ref() is None for ref in refs))

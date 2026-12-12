@@ -16,6 +16,19 @@ class RegistryTests(unittest.TestCase):
             factory.assert_called_once_with()
             REGISTRY[Requirement.DNSMOS].assert_not_called()
 
+    def test_dnsmos_uses_active_provider(self):
+        for providers, resource in [
+            (["CPUExecutionProvider"], "cpu"),
+            (["CUDAExecutionProvider", "CPUExecutionProvider"], "gpu"),
+        ]:
+            with (
+                self.subTest(providers=providers),
+                patch("mondegrin.models.registry.DNSMOS") as factory,
+            ):
+                factory.return_value.session.get_providers.return_value = providers
+                (adapter,) = build_adapters([Requirement.DNSMOS])
+                self.assertEqual(adapter.resource, resource)
+
     def test_invalid_fields(self):
         for fields in ({"audio"}, {"unknown"}, {"speech_activity"}):
             with (

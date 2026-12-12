@@ -78,6 +78,8 @@ class DNSMOS:
         return self.score_samples(prepare_audio(audio, [MONO_16K])[MONO_16K])
 
     def score_samples(self, samples: np.ndarray) -> DNSMOSScores:
+        if samples.ndim != 1 or not samples.size:
+            raise ValueError("Expected nonempty mono audio samples")
         while len(samples) < WINDOW:
             samples = np.tile(samples, 2)
 

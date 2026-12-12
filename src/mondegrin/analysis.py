@@ -53,9 +53,11 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
             source, total=total, desc="Analyzing dataset", unit="line", disable=None
         )
         for line, raw in enumerate(rows, 1):
-            if not raw.strip():
-                continue
             try:
+                if pool:
+                    pool.check_failure()
+                if not raw.strip():
+                    continue
                 audio, reference, prediction = _parse_row(raw, path.parent)
                 ref = words(reference)
                 if not ref:

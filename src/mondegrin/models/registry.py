@@ -10,7 +10,7 @@ import numpy as np
 from mondegrin.audio import MONO_16K, AudioFormat
 from mondegrin.models.dnsmos import CUDA_PROVIDER_NAME, DNSMOS
 from mondegrin.models.vad import SileroVAD
-from mondegrin.records import Record
+from mondegrin.records import AudioAnnotations
 
 
 class Requirement(StrEnum):
@@ -31,6 +31,7 @@ class Adapter:
             raise ValueError(
                 f"Expected annotation fields {self.fields}, got {result.keys()}"
             )
+        AudioAnnotations.model_validate(result)
         return result
 
 
@@ -69,9 +70,7 @@ REGISTRY = {Requirement.VAD: _vad, Requirement.DNSMOS: _dnsmos}
 
 
 def build_adapters(requirements: Collection[Requirement]) -> list[Adapter]:
-    available = {
-        name for name, field in Record.model_fields.items() if not field.is_required()
-    }
+    available = set(AudioAnnotations.model_fields)
     adapters = []
     for requirement in dict.fromkeys(requirements):
         adapter = REGISTRY[requirement]()

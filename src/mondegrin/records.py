@@ -10,14 +10,17 @@ class SpeechActivity(BaseModel):
     intervals: list[tuple[int, int]]
 
 
-class Record(BaseModel):
+class AudioAnnotations(BaseModel):
+    speech_quality_sig: FiniteFloat | None = None
+    overall_quality_ovrl: FiniteFloat | None = None
+    background_noise_bak: FiniteFloat | None = None
+    speech_activity: SpeechActivity | None = None
+
+
+class Record(AudioAnnotations):
     line: PositiveInt
     audio: Path
     reference: str
     prediction: str
     length: PositiveInt
     errors: NonNegativeInt
-    speech_quality_sig: FiniteFloat | None = None
-    overall_quality_ovrl: FiniteFloat | None = None
-    background_noise_bak: FiniteFloat | None = None
-    speech_activity: SpeechActivity | None = None
