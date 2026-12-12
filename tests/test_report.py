@@ -88,11 +88,13 @@ class ReportTests(unittest.TestCase):
 
         with (
             patch("mondegrin.models.vad.load_silero_vad") as vad,
-            patch.object(SileroVAD, "detect_samples") as detect,
+            patch.object(SileroVAD, "annotate") as annotate,
         ):
             self.run_cli()
             vad.assert_not_called()
-            detect.return_value = SpeechActivity(total_samples=10, intervals=[(1, 5)])
+            annotate.return_value = {
+                "speech_activity": SpeechActivity(total_samples=10, intervals=[(1, 5)])
+            }
             with patch.dict(ASPECTS, annotated_lines=AnnotatedLines):
                 for names in (
                     ["reference_length", "annotated_lines"],
@@ -100,13 +102,13 @@ class ReportTests(unittest.TestCase):
                 ):
                     with self.subTest(names=names):
                         vad.reset_mock()
-                        detect.reset_mock()
+                        annotate.reset_mock()
                         self.cfg.write_text(
                             json.dumps({"aspects": [{"name": name} for name in names]})
                         )
                         html = self.run_cli("--config", self.cfg)
                         vad.assert_called_once_with(sequence=True)
-                        detect.assert_called_once()
+                        annotate.assert_called_once()
                         if "non_speech_ratio" in names:
                             self.assertIn("Q(0.25) = 0.6", html)
 
