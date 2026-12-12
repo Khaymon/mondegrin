@@ -3,8 +3,8 @@ import random
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
-from .analysis import align, words
-from .comparison import AspectResult
+from mondegrin.analysis import align, words
+from mondegrin.comparison import AspectResult
 
 
 def examples(group):

@@ -6,7 +6,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..analysis import Record, Requirement
+from mondegrin.analysis import Record, Requirement
 
 
 class Partition(BaseModel):

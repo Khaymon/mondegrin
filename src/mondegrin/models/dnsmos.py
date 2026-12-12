@@ -8,7 +8,7 @@ import onnxruntime as ort
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from ..audio import SAMPLE_RATE
+from mondegrin.audio import SAMPLE_RATE
 
 WINDOW = 144_160
 

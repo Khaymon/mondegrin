@@ -5,7 +5,7 @@ import yaml
 from yaml.constructor import ConstructorError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .aspects import ASPECTS, Aspect
+from mondegrin.aspects import ASPECTS, Aspect
 
 
 class ConfigLoader(yaml.SafeLoader):

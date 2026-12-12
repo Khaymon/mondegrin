@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from .records import Record
+from mondegrin.records import Record
 
 
 def words(text):
@@ -62,7 +62,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records for grouping, sharing VAD annotations for repeated audio paths."""
     detect_speech = None
     if Requirement.VAD in requirements:
-        from .models.vad import SileroVAD
+        from mondegrin.models.vad import SileroVAD
 
         detect_speech = cache(SileroVAD().detect)
     score_noise = None
@@ -95,7 +95,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     continue
                 distance, _ = align(ref, words(obj["prediction"]))
                 if Requirement.DNSMOS in requirements and score_noise is None:
-                    from .models.dnsmos import DNSMOS
+                    from mondegrin.models.dnsmos import DNSMOS
 
                     score_noise = cache(DNSMOS().score)
                 records.append(Record(

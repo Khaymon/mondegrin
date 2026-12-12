@@ -88,8 +88,8 @@ GPU-зависимости находятся в отдельном окруже
 Для нового аспекта создайте модуль в `src/mondegrin/aspects/`. Например, проверку формата аудио можно поместить в `audio_format.py`:
 
 ```python
-from ..analysis import Record
-from .base import Aspect, Partition
+from mondegrin.analysis import Record
+from mondegrin.aspects.base import Aspect, Partition
 
 
 class AudioFormat(Aspect):

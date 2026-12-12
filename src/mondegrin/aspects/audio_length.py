@@ -2,8 +2,8 @@ from fractions import Fraction
 
 import soundfile as sf
 
-from ..analysis import Record
-from .quantile import QuantileAspect
+from mondegrin.analysis import Record
+from mondegrin.aspects.quantile import QuantileAspect
 
 
 def duration_seconds(record: Record) -> Fraction:

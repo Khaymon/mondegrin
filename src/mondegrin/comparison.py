@@ -4,8 +4,8 @@ import random
 
 from pydantic import BaseModel
 
-from .analysis import Record, bootstrap_rates, totals
-from .aspects import Partition
+from mondegrin.analysis import Record, bootstrap_rates, totals
+from mondegrin.aspects import Partition
 
 
 class GroupStats(BaseModel):

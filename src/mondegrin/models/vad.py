@@ -6,8 +6,8 @@ import soundfile as sf
 from scipy.signal import resample_poly
 from silero_vad import get_speech_timestamps, load_silero_vad
 
-from ..audio import SAMPLE_RATE
-from ..records import SpeechActivity
+from mondegrin.audio import SAMPLE_RATE
+from mondegrin.records import SpeechActivity
 
 
 class SileroVAD:

@@ -4,11 +4,11 @@ from tempfile import NamedTemporaryFile
 
 from dotenv import load_dotenv
 
-from .analysis import load
-from .aspects import ReferenceLength
-from .comparison import compare_partition
-from .config import load_aspects
-from .report import render
+from mondegrin.analysis import load
+from mondegrin.aspects import ReferenceLength
+from mondegrin.comparison import compare_partition
+from mondegrin.config import load_aspects
+from mondegrin.report import render
 
 
 def main():
