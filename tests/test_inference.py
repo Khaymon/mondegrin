@@ -6,10 +6,10 @@ from threading import Barrier, Event, get_ident
 from unittest.mock import patch
 
 import numpy as np
+from helpers import FakeModel
 
 from mondegrin.audio import MONO_16K
 from mondegrin.inference import InferencePool
-from mondegrin.models.registry import Adapter
 
 
 class InferenceTests(unittest.TestCase):
@@ -22,8 +22,8 @@ class InferenceTests(unittest.TestCase):
             barrier.wait()
             return {}
 
-        adapters = [
-            Adapter(MONO_16K, resource, frozenset(), annotate)
+        models = [
+            FakeModel(MONO_16K, resource, frozenset(), annotate)
             for resource in ("cpu", "gpu")
         ]
         samples = np.zeros(3)
@@ -32,7 +32,7 @@ class InferenceTests(unittest.TestCase):
             patch(
                 "mondegrin.inference.prepare_audio", return_value={MONO_16K: samples}
             ) as read,
-            InferencePool(adapters) as pool,
+            InferencePool(models) as pool,
         ):
             pool.submit(path, 1)
             pool.submit(path, 2)
@@ -55,13 +55,13 @@ class InferenceTests(unittest.TestCase):
             started.set()
             pool.submit(Path("5"), 5)
 
-        adapter = Adapter(MONO_16K, "cpu", frozenset(), annotate)
+        model = FakeModel(MONO_16K, "cpu", frozenset(), annotate)
         with (
             patch(
                 "mondegrin.inference.prepare_audio",
                 return_value={MONO_16K: np.zeros(3)},
             ) as read,
-            InferencePool([adapter]) as pool,
+            InferencePool([model]) as pool,
             ThreadPoolExecutor(1) as producer,
         ):
             for i in range(1, 5):
@@ -86,16 +86,16 @@ class InferenceTests(unittest.TestCase):
         def gpu(samples):
             raise ValueError("gpu failed")
 
-        adapters = [
-            Adapter(MONO_16K, "cpu", frozenset(), cpu),
-            Adapter(MONO_16K, "gpu", frozenset(), gpu),
+        models = [
+            FakeModel(MONO_16K, "cpu", frozenset(), cpu),
+            FakeModel(MONO_16K, "gpu", frozenset(), gpu),
         ]
         with (
             patch(
                 "mondegrin.inference.prepare_audio",
                 return_value={MONO_16K: np.zeros(3)},
             ) as read,
-            InferencePool(adapters) as pool,
+            InferencePool(models) as pool,
         ):
             try:
                 pool.submit(Path("first"), 1)
@@ -129,13 +129,13 @@ class InferenceTests(unittest.TestCase):
         def prepare(path, formats):
             return {MONO_16K: np.array([int(path.name)])}
 
-        adapters = [
-            Adapter(MONO_16K, "cpu", frozenset(), cpu),
-            Adapter(MONO_16K, "gpu", frozenset(), gpu),
+        models = [
+            FakeModel(MONO_16K, "cpu", frozenset(), cpu),
+            FakeModel(MONO_16K, "gpu", frozenset(), gpu),
         ]
         with (
             patch("mondegrin.inference.prepare_audio", prepare),
-            InferencePool(adapters) as pool,
+            InferencePool(models) as pool,
         ):
             for i in range(1, 5):
                 pool.submit(Path(str(i)), i)
@@ -161,10 +161,10 @@ class InferenceTests(unittest.TestCase):
             threads.append(get_ident())
             return {}
 
-        adapter = Adapter(MONO_16K, "cpu", frozenset(), annotate)
+        model = FakeModel(MONO_16K, "cpu", frozenset(), annotate)
         with (
             patch("mondegrin.inference.prepare_audio", prepare),
-            InferencePool([adapter, adapter]) as pool,
+            InferencePool([model, model]) as pool,
         ):
             for i in range(8):
                 pool.submit(Path(str(i)), i)

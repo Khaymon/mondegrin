@@ -16,7 +16,9 @@ from helpers import ByLine
 from mondegrin import main
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
-from mondegrin.models.dnsmos import DNSMOSScores
+from mondegrin.models.dnsmos import DNSMOS, DNSMOSScores
+from mondegrin.models.registry import REGISTRY
+from mondegrin.models.vad import SileroVAD
 from mondegrin.records import SpeechActivity
 
 
@@ -84,12 +86,13 @@ class ReportTests(unittest.TestCase):
         class AnnotatedLines(ByLine):
             requirements = [Requirement.VAD]
 
-        with patch("mondegrin.models.registry.SileroVAD") as vad:
+        with (
+            patch("mondegrin.models.vad.load_silero_vad") as vad,
+            patch.object(SileroVAD, "detect_samples") as detect,
+        ):
             self.run_cli()
             vad.assert_not_called()
-            vad.return_value.detect_samples.return_value = SpeechActivity(
-                total_samples=10, intervals=[(1, 5)]
-            )
+            detect.return_value = SpeechActivity(total_samples=10, intervals=[(1, 5)])
             with patch.dict(ASPECTS, annotated_lines=AnnotatedLines):
                 for names in (
                     ["reference_length", "annotated_lines"],
@@ -97,12 +100,13 @@ class ReportTests(unittest.TestCase):
                 ):
                     with self.subTest(names=names):
                         vad.reset_mock()
+                        detect.reset_mock()
                         self.cfg.write_text(
                             json.dumps({"aspects": [{"name": name} for name in names]})
                         )
                         html = self.run_cli("--config", self.cfg)
                         vad.assert_called_once_with()
-                        vad.return_value.detect_samples.assert_called_once()
+                        detect.assert_called_once()
                         if "non_speech_ratio" in names:
                             self.assertIn("Q(0.25) = 0.6", html)
 
@@ -110,12 +114,15 @@ class ReportTests(unittest.TestCase):
         self.cfg.write_text(
             "aspects: [{name: background_noise}, {name: speech_quality}, {name: overall_quality}]"
         )
-        with patch("mondegrin.models.registry.DNSMOS") as model:
-            model.return_value.score_samples.return_value = DNSMOSScores(
-                sig=3.25, bak=2.75, ovrl=2.5
-            )
+        model = object.__new__(DNSMOS)
+        model.resource = "cpu"
+        with (
+            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
+            patch.object(model, "score_samples") as score,
+        ):
+            score.return_value = DNSMOSScores(sig=3.25, bak=2.75, ovrl=2.5)
             html = self.run_cli("--config", self.cfg)
-            model.return_value.score_samples.assert_called_once()
+            score.assert_called_once()
         for metric, score in [("SIG", 3.25), ("BAK", 2.75), ("OVRL", 2.5)]:
             with self.subTest(metric=metric):
                 self.assertIn(f"{metric} at or below percentile 20", html)

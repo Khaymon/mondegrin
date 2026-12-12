@@ -1,14 +1,10 @@
-"""Model requirements and their independent annotation adapters."""
+"""Select audio models by the requirements of active report aspects."""
 
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
 
-import numpy as np
-
-from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.dnsmos import CUDA_PROVIDER_NAME, DNSMOS
+from mondegrin.models.base import AudioModel
+from mondegrin.models.dnsmos import DNSMOS
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import AudioAnnotations
 
@@ -18,66 +14,21 @@ class Requirement(StrEnum):
     VAD = "vad"
 
 
-@dataclass(frozen=True)
-class Adapter:
-    input_format: AudioFormat
-    resource: Literal["cpu", "gpu"]
-    fields: frozenset[str]
-    annotate: Callable[[np.ndarray], dict[str, object]]
-
-    def run(self, samples: np.ndarray) -> dict[str, object]:
-        result = self.annotate(samples)
-        if result.keys() != self.fields:
-            raise ValueError(
-                f"Expected annotation fields {self.fields}, got {result.keys()}"
-            )
-        AudioAnnotations.model_validate(result)
-        return result
+REGISTRY: dict[Requirement, Callable[[], AudioModel]] = {
+    Requirement.VAD: SileroVAD,
+    Requirement.DNSMOS: DNSMOS,
+}
 
 
-def _vad() -> Adapter:
-    model = SileroVAD()
-    return Adapter(
-        MONO_16K,
-        "cpu",
-        frozenset({"speech_activity"}),
-        lambda samples: {"speech_activity": model.detect_samples(samples)},
-    )
-
-
-def _dnsmos() -> Adapter:
-    model = DNSMOS()
-
-    def annotate(samples: np.ndarray) -> dict[str, object]:
-        scores = model.score_samples(samples)
-        return dict(
-            speech_quality_sig=scores.sig,
-            background_noise_bak=scores.bak,
-            overall_quality_ovrl=scores.ovrl,
-        )
-
-    return Adapter(
-        MONO_16K,
-        "gpu" if CUDA_PROVIDER_NAME in model.session.get_providers() else "cpu",
-        frozenset(
-            {"speech_quality_sig", "background_noise_bak", "overall_quality_ovrl"}
-        ),
-        annotate,
-    )
-
-
-REGISTRY = {Requirement.VAD: _vad, Requirement.DNSMOS: _dnsmos}
-
-
-def build_adapters(requirements: Collection[Requirement]) -> list[Adapter]:
+def build_models(requirements: Collection[Requirement]) -> list[AudioModel]:
     available = set(AudioAnnotations.model_fields)
-    adapters = []
+    models = []
     for requirement in dict.fromkeys(requirements):
-        adapter = REGISTRY[requirement]()
-        if not adapter.fields <= available:
+        model = REGISTRY[requirement]()
+        if not model.fields <= available:
             raise ValueError(
-                f"Unknown or conflicting annotation fields: {adapter.fields - available}"
+                f"Unknown or conflicting annotation fields: {model.fields - available}"
             )
-        available.difference_update(adapter.fields)
-        adapters.append(adapter)
-    return adapters
+        available.difference_update(model.fields)
+        models.append(model)
+    return models

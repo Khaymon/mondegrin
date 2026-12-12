@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from mondegrin.alignment import align, words
 from mondegrin.inference import InferenceError, InferencePool
-from mondegrin.models.registry import Requirement, build_adapters
+from mondegrin.models.registry import Requirement, build_models
 from mondegrin.records import Record
 
 
@@ -38,12 +38,12 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
 
 def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records, caching requested audio annotations by path."""
-    adapters = build_adapters(requirements)
+    models = build_models(requirements)
     pending_rows = []
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
-        InferencePool(adapters) if adapters else nullcontext() as pool,
+        InferencePool(models) if models else nullcontext() as pool,
     ):
         total = None
         if sys.stderr.isatty() and source.seekable():

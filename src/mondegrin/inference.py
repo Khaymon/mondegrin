@@ -10,7 +10,7 @@ from threading import Lock
 import numpy as np
 
 from mondegrin.audio import prepare_audio
-from mondegrin.models.registry import Adapter
+from mondegrin.models.base import AudioModel
 
 
 class InferenceError(ValueError):
@@ -26,15 +26,15 @@ class Pending:
 
 
 class InferencePool(ExitStack):
-    def __init__(self, adapters: Collection[Adapter], max_pending: int = 4):
+    def __init__(self, models: Collection[AudioModel], max_pending: int = 4):
         super().__init__()
         if max_pending < 1:
             raise ValueError("max_pending must be positive")
-        self.adapters = adapters
+        self.models = models
         self.limit = max_pending
-        self.formats = {adapter.input_format for adapter in adapters}
+        self.formats = {model.input_format for model in models}
         self.workers = {}
-        for resource in {adapter.resource for adapter in adapters}:
+        for resource in {model.resource for model in models}:
             worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix=resource)
             self.workers[resource] = worker
             self.callback(worker.shutdown, wait=True, cancel_futures=True)
@@ -51,13 +51,13 @@ class InferencePool(ExitStack):
                 future.cancel()
 
     def _run(
-        self, adapter: Adapter, samples: np.ndarray, line: int, path: Path
+        self, model: AudioModel, samples: np.ndarray, line: int, path: Path
     ) -> dict[str, object]:
         with self.lock:
             if self.failure is not None and line > self.failure.line:
                 return {}
         try:
-            return adapter.run(samples)
+            return model.run(samples)
         except Exception as exc:
             error = InferenceError(line, path, exc)
             with self.lock:
@@ -102,10 +102,10 @@ class InferencePool(ExitStack):
         self.pending[path] = Pending(
             line,
             [
-                self.workers[a.resource].submit(
-                    self._run, a, prepared[a.input_format], line, path
+                self.workers[model.resource].submit(
+                    self._run, model, prepared[model.input_format], line, path
                 )
-                for a in self.adapters
+                for model in self.models
             ],
         )
 

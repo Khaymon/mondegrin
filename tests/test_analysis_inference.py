@@ -7,10 +7,11 @@ from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
+from helpers import FakeModel
 
 from mondegrin import analysis
 from mondegrin.audio import MONO_16K
-from mondegrin.models.registry import REGISTRY, Adapter, Requirement
+from mondegrin.models.registry import REGISTRY, Requirement
 
 
 class AnalysisInferenceTests(unittest.TestCase):
@@ -57,9 +58,9 @@ class AnalysisInferenceTests(unittest.TestCase):
             self.assertTrue(release.wait(5))
             raise ValueError("model failed")
 
-        adapter = Adapter(MONO_16K, "cpu", frozenset({"speech_activity"}), fail)
+        model = FakeModel(MONO_16K, "cpu", frozenset({"speech_activity"}), fail)
         with (
-            patch.dict(REGISTRY, {Requirement.VAD: lambda: adapter}),
+            patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
             patch.object(analysis, "_parse_row", parse_row),
             self.assertRaisesRegex(ValueError, "line 2: model failed"),
         ):
@@ -67,14 +68,14 @@ class AnalysisInferenceTests(unittest.TestCase):
 
     def test_invalid_score_precedes_later_parse_error(self):
         self.dataset.write_text(self.row("one", "") + "\ninvalid")
-        adapter = Adapter(
+        model = FakeModel(
             MONO_16K,
             "cpu",
             frozenset({"speech_quality_sig"}),
             lambda samples: {"speech_quality_sig": float("nan")},
         )
         with (
-            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: adapter}),
+            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
             self.assertRaisesRegex(ValueError, "line 1:"),
         ):
             analysis.load(self.dataset, requirements=[Requirement.DNSMOS])

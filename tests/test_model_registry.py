@@ -1,18 +1,21 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from helpers import FakeModel
+
 from mondegrin.audio import MONO_16K
-from mondegrin.models.registry import REGISTRY, Adapter, Requirement, build_adapters
+from mondegrin.models.dnsmos import DNSMOS, DNSMOSSettings
+from mondegrin.models.registry import REGISTRY, Requirement, build_models
 
 
 class RegistryTests(unittest.TestCase):
     def test_build_only_requested(self):
-        vad = Adapter(MONO_16K, "cpu", frozenset({"speech_activity"}), Mock())
+        vad = FakeModel(MONO_16K, "cpu", frozenset({"speech_activity"}), Mock())
         factory = Mock(return_value=vad)
         with patch.dict(
             REGISTRY, {Requirement.VAD: factory, Requirement.DNSMOS: Mock()}
         ):
-            self.assertEqual(build_adapters([Requirement.VAD] * 2), [vad])
+            self.assertEqual(build_models([Requirement.VAD] * 2), [vad])
             factory.assert_called_once_with()
             REGISTRY[Requirement.DNSMOS].assert_not_called()
 
@@ -23,11 +26,16 @@ class RegistryTests(unittest.TestCase):
         ]:
             with (
                 self.subTest(providers=providers),
-                patch("mondegrin.models.registry.DNSMOS") as factory,
+                patch(
+                    "mondegrin.models.dnsmos.ort.get_available_providers",
+                    return_value=providers,
+                ),
+                patch("mondegrin.models.dnsmos.ort.preload_dlls"),
+                patch("mondegrin.models.dnsmos.ort.InferenceSession") as session,
             ):
-                factory.return_value.session.get_providers.return_value = providers
-                (adapter,) = build_adapters([Requirement.DNSMOS])
-                self.assertEqual(adapter.resource, resource)
+                session.return_value.get_providers.return_value = providers
+                model = DNSMOS(DNSMOSSettings(model_path=__file__, device="auto"))
+                self.assertEqual(model.resource, resource)
 
     def test_invalid_fields(self):
         for fields in ({"audio"}, {"unknown"}, {"speech_activity"}):
@@ -36,14 +44,14 @@ class RegistryTests(unittest.TestCase):
                 patch.dict(
                     REGISTRY,
                     {
-                        Requirement.VAD: lambda: Adapter(
+                        Requirement.VAD: lambda: FakeModel(
                             MONO_16K, "cpu", frozenset({"speech_activity"}), Mock()
                         ),
-                        Requirement.DNSMOS: lambda fields=fields: Adapter(
+                        Requirement.DNSMOS: lambda fields=fields: FakeModel(
                             MONO_16K, "gpu", frozenset(fields), Mock()
                         ),
                     },
                 ),
                 self.assertRaises(ValueError),
             ):
-                build_adapters(list(Requirement))
+                build_models(list(Requirement))

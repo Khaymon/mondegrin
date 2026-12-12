@@ -9,6 +9,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import MONO_16K, SAMPLE_RATE, prepare_audio
+from mondegrin.models.base import AudioModel
 
 WINDOW = 144_160
 CUDA_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -55,7 +56,12 @@ class DNSMOSSettings(BaseSettings):
         return value.lower() if isinstance(value, str) else value
 
 
-class DNSMOS:
+class DNSMOS(AudioModel):
+    input_format = MONO_16K
+    fields = frozenset(
+        {"speech_quality_sig", "background_noise_bak", "overall_quality_ovrl"}
+    )
+
     def __init__(self, settings: DNSMOSSettings | None = None):
         settings = settings or DNSMOSSettings()
         options = ort.SessionOptions()
@@ -68,11 +74,22 @@ class DNSMOS:
         self.session = ort.InferenceSession(
             str(settings.model_path), options, providers=providers
         )
-        if device == "cuda" and CUDA_PROVIDER_NAME not in self.session.get_providers():
+        self.resource = (
+            "gpu" if CUDA_PROVIDER_NAME in self.session.get_providers() else "cpu"
+        )
+        if device == "cuda" and self.resource != "gpu":
             raise ValueError(
                 "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
                 "ONNX Runtime GPU in a separate environment (see README)."
             )
+
+    def annotate(self, samples: np.ndarray) -> dict[str, object]:
+        scores = self.score_samples(samples)
+        return dict(
+            speech_quality_sig=scores.sig,
+            background_noise_bak=scores.bak,
+            overall_quality_ovrl=scores.ovrl,
+        )
 
     def score(self, audio: Path) -> DNSMOSScores:
         return self.score_samples(prepare_audio(audio, [MONO_16K])[MONO_16K])
