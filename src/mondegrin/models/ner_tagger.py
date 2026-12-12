@@ -4,6 +4,9 @@ import re
 import unicodedata
 from bisect import bisect_left, bisect_right
 
+import spacy
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from mondegrin.alignment import align, words
 from mondegrin.models.base import TextModel
 from mondegrin.records import TagMention
@@ -42,24 +45,25 @@ def score_mentions(
     return mentions
 
 
-def load_tagger():
-    try:
-        import en_core_web_sm
-    except ImportError as exc:
-        raise ValueError(
-            "English name tagging requires the names extra. Run uv sync --extra names "
-            "and analyze with uv run --extra names."
-        ) from exc
-    return en_core_web_sm.load(
-        exclude=["tagger", "parser", "attribute_ruler", "lemmatizer"]
+class NERTaggerSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MONDEGRIN_NER_TAGGER_")
+
+    model: str = "en_core_web_sm"
+
+
+def load_tagger(model: str):
+    return spacy.load(
+        model,
+        exclude=["tagger", "parser", "attribute_ruler", "lemmatizer"],
     )
 
 
 class NERTagger(TextModel):
     fields = frozenset({"tag_mentions"})
 
-    def __init__(self):
-        self.tagger = load_tagger()
+    def __init__(self, settings: NERTaggerSettings | None = None):
+        settings = settings or NERTaggerSettings()
+        self.tagger = load_tagger(settings.model)
 
     def annotate(self, target: str, prediction: str) -> dict[str, object]:
         spans = [
