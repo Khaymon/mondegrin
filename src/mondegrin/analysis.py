@@ -1,13 +1,11 @@
-"""Dataset loading and corpus-level WER statistics."""
+"""Prepare scored records from a dataset."""
 
 import json
 import sys
 import wave
-from collections import Counter
-from collections.abc import Collection, Iterator
+from collections.abc import Collection
 from contextlib import nullcontext
 from pathlib import Path
-from random import Random
 
 from tqdm import tqdm
 
@@ -95,31 +93,3 @@ def prepare_records(
             except ValueError as exc:
                 raise ValueError(f"{path}, line {record.line}: {exc}") from exc
     return records, excluded
-
-
-def totals(group: Collection[Record]) -> tuple[int, int]:
-    return sum(r.errors for r in group), sum(r.length for r in group)
-
-
-def bootstrap_rates(
-    group: Collection[Record], rng: Random, repetitions: int
-) -> Iterator[float]:
-    # Sampling multinomial counts of identical (errors, words) pairs is
-    # equivalent to resampling complete records with replacement.
-    counts = Counter((r.errors, r.length) for r in group)
-    bins = []
-    remaining = len(group)
-    for (errors, length), count in counts.items():
-        bins.append((errors, length, count / remaining))
-        remaining -= count
-    for _ in range(repetitions):
-        draws = len(group)
-        errors = length = 0
-        for e, n, probability in bins:
-            if not draws:
-                break
-            k = draws if probability == 1 else rng.binomialvariate(draws, probability)
-            errors += k * e
-            length += k * n
-            draws -= k
-        yield errors / length
