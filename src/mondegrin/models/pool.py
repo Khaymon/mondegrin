@@ -8,9 +8,17 @@ from pathlib import Path
 from threading import Lock
 
 import numpy as np
+from pydantic import PositiveInt
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import prepare_audio
 from mondegrin.models.base import AudioModel
+
+
+class PoolSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MONDEGRIN_POOL_")
+
+    max_pending: PositiveInt = 4
 
 
 class InferenceError(ValueError):
@@ -26,12 +34,15 @@ class Pending:
 
 
 class InferencePool(ExitStack):
-    def __init__(self, models: Collection[AudioModel], max_pending: int = 4):
+    def __init__(self, models: Collection[AudioModel], max_pending: int | None = None):
         super().__init__()
-        if max_pending < 1:
-            raise ValueError("max_pending must be positive")
+        settings = (
+            PoolSettings()
+            if max_pending is None
+            else PoolSettings(max_pending=max_pending)
+        )
         self.models = models
-        self.limit = max_pending
+        self.limit = settings.max_pending
         self.formats = {model.input_format for model in models}
         self.workers = {}
         for resource in {model.resource for model in models}:

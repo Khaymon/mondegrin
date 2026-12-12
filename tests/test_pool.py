@@ -1,3 +1,4 @@
+import os
 import unittest
 import weakref
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,20 @@ from mondegrin.models.pool import InferencePool
 
 
 class InferenceTests(unittest.TestCase):
+    def test_pool_settings(self):
+        with patch.dict(os.environ):
+            os.environ.pop("MONDEGRIN_POOL_MAX_PENDING", None)
+            with InferencePool([]) as pool:
+                self.assertEqual(pool.limit, 4)
+            os.environ["MONDEGRIN_POOL_MAX_PENDING"] = "2"
+            with InferencePool([]) as pool:
+                self.assertEqual(pool.limit, 2)
+            with InferencePool([], max_pending=1) as pool:
+                self.assertEqual(pool.limit, 1)
+            os.environ["MONDEGRIN_POOL_MAX_PENDING"] = "0"
+            with self.assertRaisesRegex(ValueError, "max_pending"):
+                InferencePool([])
+
     def test_overlap_shared_audio_and_deduplication(self):
         barrier = Barrier(2, timeout=5)
         seen = []
@@ -62,7 +77,7 @@ class InferenceTests(unittest.TestCase):
                 "mondegrin.models.pool.prepare_audio",
                 return_value={MONO_16K: np.zeros(3)},
             ) as read,
-            InferencePool([model]) as pool,
+            InferencePool([model], max_pending=4) as pool,
             ThreadPoolExecutor(1) as producer,
         ):
             for i in range(1, 5):
@@ -136,7 +151,7 @@ class InferenceTests(unittest.TestCase):
         ]
         with (
             patch("mondegrin.models.pool.prepare_audio", prepare),
-            InferencePool(models) as pool,
+            InferencePool(models, max_pending=4) as pool,
         ):
             for i in range(1, 5):
                 pool.submit(Path(str(i)), i)
