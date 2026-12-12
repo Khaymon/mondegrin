@@ -55,7 +55,14 @@ class ReportTests(unittest.TestCase):
 
     def invoke_cli(self, *args):
         return CliRunner().invoke(
-            app, ["analyze", str(self.data), "-o", str(self.out), *map(str, args)]
+            app,
+            [
+                "analyze",
+                str(self.data),
+                "--report-path",
+                str(self.out),
+                *map(str, args),
+            ],
         )
 
     def run_cli(self, *args):

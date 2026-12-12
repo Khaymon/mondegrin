@@ -28,13 +28,18 @@ def analyze(
     config: Annotated[
         Path, typer.Option(help="YAML file listing the aspects to analyze")
     ],
-    output: Annotated[Path, typer.Option("-o", "--output")] = Path("report.html"),
+    report_path: Annotated[Path, typer.Option("-o", "--report-path")] = Path(
+        "report.html"
+    ),
     min_group_size: Annotated[int, typer.Option(min=2)] = 10,
 ) -> None:
     """Compare word error rates across groups of recordings."""
-    if output.suffix.lower() != ".html" or output.resolve() == dataset.resolve():
+    if (
+        report_path.suffix.lower() != ".html"
+        or report_path.resolve() == dataset.resolve()
+    ):
         raise typer.BadParameter("choose a separate HTML file for the output")
-    if config.resolve() == output.resolve():
+    if config.resolve() == report_path.resolve():
         raise typer.BadParameter("the output and config paths must be different")
     tmp = None
     try:
@@ -51,15 +56,15 @@ def analyze(
             results.append((aspect.title, result))
         page = render(dataset.name, results, excluded, min_group_size)
         with NamedTemporaryFile(
-            dir=output.parent, delete=False, mode="w", encoding="utf-8"
+            dir=report_path.parent, delete=False, mode="w", encoding="utf-8"
         ) as f:
             tmp = Path(f.name)
             f.write(page)
-        tmp.replace(output)
+        tmp.replace(report_path)
     except (ValueError, OSError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from exc
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
-    print(output)
+    print(report_path)
