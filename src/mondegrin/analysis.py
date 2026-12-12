@@ -52,18 +52,23 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
         rows = tqdm(
             source, total=total, desc="Analyzing dataset", unit="line", disable=None
         )
-        for line, raw in enumerate(rows, 1):
-            try:
+        try:
+            for line, raw in enumerate(rows, 1):
                 if pool:
                     pool.check_failure()
                 if not raw.strip():
                     continue
-                audio, reference, prediction = _parse_row(raw, path.parent)
-                ref = words(reference)
-                if not ref:
-                    excluded += 1
-                    continue
-                distance, _ = align(ref, words(prediction))
+                try:
+                    audio, reference, prediction = _parse_row(raw, path.parent)
+                    ref = words(reference)
+                    if not ref:
+                        excluded += 1
+                        continue
+                    distance, _ = align(ref, words(prediction))
+                except (ValueError, wave.Error, EOFError, OSError) as exc:
+                    if pool:
+                        pool.finish(before_line=line)
+                    raise ValueError(f"{path}, line {line}: {exc}") from exc
                 if pool:
                     pool.submit(audio, line)
                 pending_rows.append(
@@ -76,18 +81,6 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                         errors=distance,
                     )
                 )
-            except InferenceError as exc:
-                raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
-            except (ValueError, wave.Error, EOFError, OSError) as exc:
-                if pool:
-                    try:
-                        pool.finish(before_line=line)
-                    except InferenceError as earlier:
-                        raise ValueError(
-                            f"{path}, line {earlier.line}: {earlier}"
-                        ) from earlier
-                raise ValueError(f"{path}, line {line}: {exc}") from exc
-        try:
             annotations = pool.finish() if pool else {}
         except InferenceError as exc:
             raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
