@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 
 from mondegrin.analysis import prepare_records
 from mondegrin.comparison import compare_partition
-from mondegrin.config import load_config
+from mondegrin.config import AnalysisConfig
 from mondegrin.report import render
 
 app = typer.Typer(
@@ -40,7 +40,7 @@ def analyze(
         raise typer.BadParameter("the output and config paths must be different")
     tmp = None
     try:
-        settings = load_config(config)
+        settings = AnalysisConfig.from_yaml(config)
         requirements = {
             requirement
             for aspect in settings.aspects

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Self
 
 import yaml
 from pydantic import (
@@ -24,10 +25,10 @@ class AnalysisConfig(BaseModel):
             raise ValueError("each aspect may be listed only once")
         return aspects
 
-
-def load_config(path: Path) -> AnalysisConfig:
-    try:
-        with path.open(encoding="utf-8-sig") as source:
-            return AnalysisConfig.model_validate(yaml.safe_load(source))
-    except (ValidationError, yaml.YAMLError) as exc:
-        raise ValueError(f"{path}: {exc}") from exc
+    @classmethod
+    def from_yaml(cls, path: Path) -> Self:
+        try:
+            with path.open(encoding="utf-8-sig") as source:
+                return cls.model_validate(yaml.safe_load(source))
+        except (ValidationError, yaml.YAMLError) as exc:
+            raise ValueError(f"{path}: {exc}") from exc

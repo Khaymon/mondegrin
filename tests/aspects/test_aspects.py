@@ -5,7 +5,7 @@ from pathlib import Path
 from helpers import record
 
 from mondegrin.aspects import AudioLength, Partition, ReferenceLength
-from mondegrin.config import load_config
+from mondegrin.config import AnalysisConfig
 
 
 class AspectTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class AspectTests(unittest.TestCase):
             path.write_text(
                 "aspects:\n  - type: audio_length\n  - type: reference_length\n    quantiles: [0.6]"
             )
-            audio, length = load_config(path).aspects
+            audio, length = AnalysisConfig.from_yaml(path).aspects
             self.assertIsInstance(audio, AudioLength)
             self.assertEqual(length.quantiles, [0.6])
 
@@ -74,7 +74,7 @@ class AspectTests(unittest.TestCase):
                 with self.subTest(body=body):
                     path.write_text(body)
                     with self.assertRaisesRegex(ValueError, hint):
-                        load_config(path)
+                        AnalysisConfig.from_yaml(path)
 
     def test_cutoff_description_preserves_configured_quantile(self):
         rule = ReferenceLength(quantiles=[0.9999999]).group([record(1, 1)]).rule

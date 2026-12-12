@@ -107,7 +107,7 @@ class ReportTests(unittest.TestCase):
                 "speech_activity": SpeechActivity(total_samples=10, intervals=[(1, 5)])
             }
             with (
-                patch("mondegrin.config.AnalysisConfig", ByLineConfig),
+                patch("mondegrin.AnalysisConfig", ByLineConfig),
                 patch.object(ByLine, "requirements", [Requirement.VAD]),
             ):
                 for names in (
@@ -170,7 +170,7 @@ class ReportTests(unittest.TestCase):
 
     def test_registered_aspects_and_standalone_examples(self):
         self.cfg.write_text("aspects: [{type: by_line}, {type: reference_length}]")
-        with patch("mondegrin.config.AnalysisConfig", ByLineConfig):
+        with patch("mondegrin.AnalysisConfig", ByLineConfig):
             html = self.run_cli()
             self.assertEqual(html, self.run_cli())
         before, sections = html.split('<section id="aspect-1"', 1)
@@ -199,7 +199,7 @@ class ReportTests(unittest.TestCase):
         self.cfg.write_text(
             "min_group_size: 2\naspects: [{type: by_line}, {type: reference_length}]"
         )
-        with patch("mondegrin.config.AnalysisConfig", ByLineConfig):
+        with patch("mondegrin.AnalysisConfig", ByLineConfig):
             html = self.run_cli()
         summary = html.split("</ol>", 1)[0]
         self.assertIn("42 errors / 60 reference words", summary)
