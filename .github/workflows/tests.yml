@@ -13,3 +13,13 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Run unit tests
         run: uv run --locked python -m unittest discover -s tests -v
+
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - name: Check lint rules
+        run: uv run --locked --only-group lint ruff check src tests
+      - name: Check formatting
+        run: uv run --locked --only-group lint ruff format --check src tests

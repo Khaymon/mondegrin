@@ -2,8 +2,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from yaml.constructor import ConstructorError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from yaml.constructor import ConstructorError
 
 from mondegrin.aspects import ASPECTS, Aspect
 
@@ -23,9 +23,13 @@ class ConfigLoader(yaml.SafeLoader):
             try:
                 duplicate = key in result
             except TypeError as exc:
-                raise ConstructorError(None, None, "invalid mapping key", key_node.start_mark) from exc
+                raise ConstructorError(
+                    None, None, "invalid mapping key", key_node.start_mark
+                ) from exc
             if duplicate:
-                raise ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
+                raise ConstructorError(
+                    None, None, f"duplicate key {key!r}", key_node.start_mark
+                )
             result[key] = self.construct_object(value_node, deep)
         return result
 
@@ -39,7 +43,9 @@ def load_aspects(path: Path) -> list[Aspect]:
     location = str(path)
     try:
         with path.open(encoding="utf-8-sig") as source:
-            config = AnalysisConfig.model_validate(yaml.load(source, Loader=ConfigLoader))
+            config = AnalysisConfig.model_validate(
+                yaml.load(source, Loader=ConfigLoader)
+            )
         selected = []
         seen = set()
         for index, entry in enumerate(config.aspects):

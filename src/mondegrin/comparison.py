@@ -37,10 +37,14 @@ class AspectResult(BaseModel):
 
 def bootstrap_interval(records, others, repetitions):
     rng = random.Random(42)
-    differences = sorted(a - b for a, b in zip(
-        bootstrap_rates(records, rng, repetitions),
-        bootstrap_rates(others, rng, repetitions),
-    ))
+    differences = sorted(
+        a - b
+        for a, b in zip(
+            bootstrap_rates(records, rng, repetitions),
+            bootstrap_rates(others, rng, repetitions),
+            strict=True,
+        )
+    )
     # With m tests we draw 5000*m times. Bonferroni's .025/m tail
     # therefore always spans 125 draws, preserving the binary endpoints.
     return differences[124], differences[-125]
@@ -58,8 +62,11 @@ def compare_partition(partition: Partition, minimum: int) -> AspectResult:
     nonempty = [label for label, g in groups.items() if g.records]
     binary = len(nonempty) == 2
     labels = nonempty[:1] if binary else nonempty
-    eligible = {label for label in labels
-                if minimum <= len(groups[label].records) <= size - minimum}
+    eligible = {
+        label
+        for label in labels
+        if minimum <= len(groups[label].records) <= size - minimum
+    }
     repetitions = 5000 * len(eligible)
     problems = []
     tests = []
@@ -76,8 +83,20 @@ def compare_partition(partition: Partition, minimum: int) -> AspectResult:
                 problems.append(label)
             elif binary and interval[1] < 0:
                 problems.append(nonempty[1])
-        tests.append(Comparison(label=label, other_size=size-len(group.records),
-                                other_wer=other_wer, difference=difference, interval=interval))
-    return AspectResult(rule=partition.rule, groups=groups, tests=tests, problems=problems,
-                        confidence=1 - .05/len(eligible) if eligible else None,
-                        repetitions=repetitions)
+        tests.append(
+            Comparison(
+                label=label,
+                other_size=size - len(group.records),
+                other_wer=other_wer,
+                difference=difference,
+                interval=interval,
+            )
+        )
+    return AspectResult(
+        rule=partition.rule,
+        groups=groups,
+        tests=tests,
+        problems=problems,
+        confidence=1 - 0.05 / len(eligible) if eligible else None,
+        repetitions=repetitions,
+    )

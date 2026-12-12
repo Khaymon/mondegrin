@@ -10,11 +10,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from aspects.test_aspects import ByLine
+
 from mondegrin import main
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
 from mondegrin.records import SpeechActivity
-from aspects.test_aspects import ByLine
 
 
 class ReportTests(unittest.TestCase):
@@ -33,11 +34,20 @@ class ReportTests(unittest.TestCase):
         for i in range(1, 37):
             ref = "yes" if i % 3 == 0 or i <= 9 else "two words"
             hyp = "no" if i % 3 == 0 else ref
-            rows.append(json.dumps(dict(audio="clip.wav", reference=ref, prediction=hyp)))
+            rows.append(
+                json.dumps(dict(audio="clip.wav", reference=ref, prediction=hyp))
+            )
         self.data.write_text("\n".join(rows))
 
     def run_cli(self, *args):
-        argv = ["mondegrin", "analyze", str(self.data), "-o", str(self.out), *map(str, args)]
+        argv = [
+            "mondegrin",
+            "analyze",
+            str(self.data),
+            "-o",
+            str(self.out),
+            *map(str, args),
+        ]
         with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
             main()
         return self.out.read_text()
@@ -56,12 +66,19 @@ class ReportTests(unittest.TestCase):
         with patch("mondegrin.models.vad.SileroVAD") as vad:
             self.run_cli()
             vad.assert_not_called()
-            vad.return_value.detect.return_value = SpeechActivity(total_samples=10, intervals=[(1, 5)])
+            vad.return_value.detect.return_value = SpeechActivity(
+                total_samples=10, intervals=[(1, 5)]
+            )
             with patch.dict(ASPECTS, annotated_lines=AnnotatedLines):
-                for names in (["reference_length", "annotated_lines"], ["non_speech_ratio", "annotated_lines"]):
+                for names in (
+                    ["reference_length", "annotated_lines"],
+                    ["non_speech_ratio", "annotated_lines"],
+                ):
                     with self.subTest(names=names):
                         vad.reset_mock()
-                        self.cfg.write_text(json.dumps({"aspects": [{"name": name} for name in names]}))
+                        self.cfg.write_text(
+                            json.dumps({"aspects": [{"name": name} for name in names]})
+                        )
                         html = self.run_cli("--config", self.cfg)
                         vad.assert_called_once_with()
                         vad.return_value.detect.assert_called_once_with(self.wav)
@@ -69,7 +86,9 @@ class ReportTests(unittest.TestCase):
                             self.assertIn("Q(0.25) = 0.6", html)
 
     def test_background_noise_cache_cutoff_and_example(self):
-        self.cfg.write_text("aspects: [{name: background_noise}, {name: reference_length}]")
+        self.cfg.write_text(
+            "aspects: [{name: background_noise}, {name: reference_length}]"
+        )
         with patch("mondegrin.models.dnsmos.DNSMOS") as model:
             model.return_value.score.return_value = 2.75
             html = self.run_cli("--config", self.cfg)
@@ -80,7 +99,9 @@ class ReportTests(unittest.TestCase):
         self.assertIn("12 errors / 54 reference words", html)
 
     def test_multiple_quantiles_via_yaml_and_cli(self):
-        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]")
+        self.cfg.write_text(
+            "aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]"
+        )
         html = self.run_cli("--config", self.cfg)
         self.assertEqual(html, self.run_cli("--quantiles", "0.2", "0.8"))
         self.assertIn("0.8", html)
@@ -88,8 +109,10 @@ class ReportTests(unittest.TestCase):
     def test_validation_precedes_dataset_and_flags_conflict(self):
         self.wav.unlink()
         self.cfg.write_text("aspects: [{name: typo}]")
-        for args, hint in [(("--config", self.cfg), "typo"),
-                           (("--config", self.cfg, "--quantiles", "0.25"), "--quantiles")]:
+        for args, hint in [
+            (("--config", self.cfg), "typo"),
+            (("--config", self.cfg, "--quantiles", "0.25"), "--quantiles"),
+        ]:
             error = io.StringIO()
             with redirect_stderr(error), self.assertRaises(SystemExit):
                 self.run_cli(*args)
@@ -98,7 +121,9 @@ class ReportTests(unittest.TestCase):
 
     def test_duplicate_setting_rejected_before_reading_audio(self):
         self.wav.unlink()
-        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.1], quantiles: [0.2]}]")
+        self.cfg.write_text(
+            "aspects: [{name: reference_length, quantiles: [0.1], quantiles: [0.2]}]"
+        )
         error = io.StringIO()
         with redirect_stderr(error), self.assertRaises(SystemExit):
             self.run_cli("--config", self.cfg)
@@ -112,7 +137,9 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(html, self.run_cli("--config", self.cfg))
         before, sections = html.split('<section id="aspect-1"', 1)
         self.assertLess(before.index("[Q(0), Q(0.25)]"), before.index("Group 0"))
-        self.assertLess(sections.index("Lines &lt;test&gt;"), sections.index("Reference length"))
+        self.assertLess(
+            sections.index("Lines &lt;test&gt;"), sections.index("Reference length")
+        )
         self.assertIn("98.33%", html)
         self.assertEqual(html.count("<audio "), 20)
         lines = re.findall(r"<small>Line (\d+)</small>", html)
@@ -137,7 +164,9 @@ class ReportTests(unittest.TestCase):
         summary = html.split("</ol>", 1)[0]
         self.assertIn("42 errors / 60 reference words", summary)
         self.assertIn("32 of 42 errors", summary)
-        self.assertLess(summary.index("32 of 42 errors"), summary.index("18 of 42 errors"))
+        self.assertLess(
+            summary.index("32 of 42 errors"), summary.index("18 of 42 errors")
+        )
 
     def test_empty_corpus_reports_undefined_wer(self):
         self.data.write_text("")
@@ -146,12 +175,17 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("Groups with higher WER", html)
 
     def test_all_groups_have_examples_even_without_a_significant_difference(self):
-        rows = [dict(audio="clip.wav", reference=text, prediction="")
-                for text in ["one", "two words", "three whole words"] for _ in range(12)]
+        rows = [
+            dict(audio="clip.wav", reference=text, prediction="")
+            for text in ["one", "two words", "three whole words"]
+            for _ in range(12)
+        ]
         self.data.write_text("\n".join(map(json.dumps, rows)))
         for minimum in ("10", "50"):
             with self.subTest(minimum=minimum):
-                html = self.run_cli("--quantiles", "0.2", "0.6", "--min-group-size", minimum)
+                html = self.run_cli(
+                    "--quantiles", "0.2", "0.6", "--min-group-size", minimum
+                )
                 panel_ids = re.findall(r'<a id="tab-1-group-\d+" href="#([^"]+)"', html)
                 self.assertEqual(len(set(panel_ids)), 3)
                 for panel_id in panel_ids:
@@ -159,14 +193,20 @@ class ReportTests(unittest.TestCase):
                 groups = html.split('<div class="group-examples"')[1:]
                 self.assertEqual(len(groups), 3)
                 for i, group in enumerate(groups):
-                    lines = [int(n) for n in re.findall(r"<small>Line (\d+)</small>", group)]
+                    lines = [
+                        int(n) for n in re.findall(r"<small>Line (\d+)</small>", group)
+                    ]
                     self.assertEqual(len(set(lines)), 10)
                     self.assertTrue(all(12 * i < n <= 12 * (i + 1) for n in lines))
 
     def test_binary_examples_come_from_worse_second_group(self):
         rows = [(("yes", "yes") if i < 10 else ("two words", "")) for i in range(40)]
-        self.data.write_text("\n".join(json.dumps(dict(audio="clip.wav", reference=r, prediction=h))
-                                       for r, h in rows))
+        self.data.write_text(
+            "\n".join(
+                json.dumps(dict(audio="clip.wav", reference=r, prediction=h))
+                for r, h in rows
+            )
+        )
         html = self.run_cli()
         lines = re.findall(r"<small>Line (\d+)</small>", html)
         self.assertEqual(len(lines), 10)

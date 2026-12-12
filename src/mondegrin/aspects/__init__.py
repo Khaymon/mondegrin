@@ -15,4 +15,13 @@ ASPECTS: dict[str, type[Aspect]] = {
     "non_speech_ratio": NonSpeechRatio,
 }
 
-__all__ = ["ASPECTS", "Aspect", "AudioLength", "BackgroundNoise", "NonSpeechRatio", "Partition", "ReferenceLength", "WordsPerSecond"]
+__all__ = [
+    "ASPECTS",
+    "Aspect",
+    "AudioLength",
+    "BackgroundNoise",
+    "NonSpeechRatio",
+    "Partition",
+    "ReferenceLength",
+    "WordsPerSecond",
+]

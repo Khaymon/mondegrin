@@ -13,7 +13,9 @@ class BackgroundNoise(QuantileAspect):
 
     def measure(self, record: Record) -> float:
         if record.background_noise_bak is None:
-            raise ValueError(f"Missing DNSMOS score for {record.audio} (line {record.line})")
+            raise ValueError(
+                f"Missing DNSMOS score for {record.audio} (line {record.line})"
+            )
         return record.background_noise_bak
 
     def group(self, records: list[Record]) -> Partition:

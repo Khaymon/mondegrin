@@ -23,7 +23,9 @@ class DNSMOS:
     def __init__(self):
         path = os.getenv("MONDEGRIN_DNSMOS_MODEL_PATH")
         if not path:
-            raise ValueError("Set MONDEGRIN_DNSMOS_MODEL_PATH to the sig_bak_ovr.onnx file.")
+            raise ValueError(
+                "Set MONDEGRIN_DNSMOS_MODEL_PATH to the sig_bak_ovr.onnx file."
+            )
         model = Path(path).expanduser()
         if not model.is_file():
             raise FileNotFoundError(f"Missing DNSMOS weights: {model}")
@@ -35,14 +37,25 @@ class DNSMOS:
         providers = ["CPUExecutionProvider"]
         if device != "cpu" and "CUDAExecutionProvider" in ort.get_available_providers():
             ort.preload_dlls(directory="")
-            providers.insert(0, ("CUDAExecutionProvider", {
-                "cudnn_conv_algo_search": "HEURISTIC",
-                "use_tf32": "0",
-            }))
+            providers.insert(
+                0,
+                (
+                    "CUDAExecutionProvider",
+                    {
+                        "cudnn_conv_algo_search": "HEURISTIC",
+                        "use_tf32": "0",
+                    },
+                ),
+            )
         self.session = ort.InferenceSession(str(model), options, providers=providers)
-        if device == "cuda" and "CUDAExecutionProvider" not in self.session.get_providers():
-            raise ValueError("DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
-                             "the cuda extra in a separate environment (see README).")
+        if (
+            device == "cuda"
+            and "CUDAExecutionProvider" not in self.session.get_providers()
+        ):
+            raise ValueError(
+                "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
+                "the cuda extra in a separate environment (see README)."
+            )
 
     def score(self, audio: Path) -> float:
         frames, rate = sf.read(audio, dtype="float32", always_2d=True)
@@ -59,7 +72,7 @@ class DNSMOS:
         scores = []
         for hop in range(hops):
             start = hop * SAMPLE_RATE
-            window = samples[start:start + WINDOW]
+            window = samples[start : start + WINDOW]
             prediction = self.session.run(None, {"input_1": window[None, :]})
             raw = float(prediction[0][0, 1])
             scores.append(_calibrate_bak(raw))
