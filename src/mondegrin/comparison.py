@@ -7,6 +7,7 @@ from random import Random
 from pydantic import BaseModel
 
 from mondegrin.aspects import Partition
+from mondegrin.aspects.base import NameMention
 from mondegrin.records import Record
 
 
@@ -29,6 +30,8 @@ class Comparison(BaseModel):
 
 
 class AspectResult(BaseModel):
+    name_mentions: dict[int, list[NameMention]] | None = None
+
     rule: str
     groups: dict[str, GroupStats]
     tests: list[Comparison]
@@ -123,6 +126,7 @@ def compare_partition(partition: Partition, minimum: int) -> AspectResult:
             )
         )
     return AspectResult(
+        name_mentions=partition.name_mentions,
         rule=partition.rule,
         groups=groups,
         tests=tests,

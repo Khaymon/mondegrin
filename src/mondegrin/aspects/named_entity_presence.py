@@ -48,7 +48,9 @@ def load_tagger():
             "English name tagging requires the names extra. Run uv sync --extra names "
             "and analyze with uv run --extra names."
         ) from exc
-    return en_core_web_sm.load(exclude=["tagger", "parser", "attribute_ruler", "lemmatizer"])
+    return en_core_web_sm.load(
+        exclude=["tagger", "parser", "attribute_ruler", "lemmatizer"]
+    )
 
 
 class NamedEntityPresence(Aspect):

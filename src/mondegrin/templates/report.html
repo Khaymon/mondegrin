@@ -30,6 +30,10 @@
   <section id="aspect-{{ loop.index }}">
     <h2>{{ title }}</h2>
     <p>{{ result.rule }}</p>
+    {% if result.name_mentions is not none %}
+      {% set correct, total = mention_counts(result.name_mentions) %}
+      <p>Correct detected name mentions: {{ correct }} / {{ total }} ({{ rate(correct / total if total else none) }})</p>
+    {% endif %}
     {% if not result.confidence %}
       <p>Insufficient data for the test. Each side needs at least {{ minimum }} recordings.</p>
     {% elif not result.problems %}

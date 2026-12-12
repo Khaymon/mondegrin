@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import patch
 
@@ -80,6 +81,27 @@ class ReportTests(unittest.TestCase):
         result = self.invoke_cli("--config", self.cfg, *args)
         self.assertEqual(result.exit_code, 0, result.output)
         return self.out.read_text()
+
+    @patch("mondegrin.aspects.named_entity_presence.load_tagger")
+    def test_name_mention_report(self, load):
+        self.write_dataset([("Alice joined AT&T", "Alice joined"), ("hi", "hi")])
+        self.cfg.write_text(
+            "aspects: [{type: named_entity_presence}, {type: reference_length}]"
+        )
+        entities = [
+            SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
+            SimpleNamespace(label_="ORG", start_char=13, end_char=17),
+        ]
+        load.return_value.pipe.return_value = [
+            SimpleNamespace(ents=entities),
+            SimpleNamespace(ents=[]),
+        ]
+        html = self.run_cli()
+        self.assertIn("1 / 2 (50.00%)", html)
+        self.assertEqual(html.count("AT&amp;T · missed"), 1)
+        self.assertIn("Alice · correct", html)
+        load.return_value.pipe.return_value = [SimpleNamespace(ents=[])] * 2
+        self.assertIn("0 / 0 (—)", self.run_cli())
 
     def test_lexical_rarity_report(self):
         self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])

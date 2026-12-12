@@ -7,6 +7,11 @@ from mondegrin.alignment import align, words
 from mondegrin.comparison import AspectResult
 
 
+def mention_counts(mentions):
+    groups = mentions.values()
+    return sum(m.correct for group in groups for m in group), sum(map(len, groups))
+
+
 def examples(group):
     candidates = [r for r in group if r.errors]
     for record in random.Random(42).sample(candidates, min(10, len(candidates))):
@@ -49,6 +54,7 @@ def render(
         results=results,
         findings=findings,
         examples=examples,
+        mention_counts=mention_counts,
         minimum=minimum,
         excluded=excluded,
         errors=errors,

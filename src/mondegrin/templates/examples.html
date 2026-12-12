@@ -18,6 +18,13 @@
         {% endfor %}</tr>
       {% endfor %}
     </table></div>
+    {% if result.name_mentions is not none and result.name_mentions[item.record.line] %}
+      <ul aria-label="Detected name mentions">
+        {% for mention in result.name_mentions[item.record.line] %}
+          <li>{{ mention.text }} · {{ "correct" if mention.correct else "missed" }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
     <details><summary>Original transcripts</summary>
       <p>Reference: {{ item.record.reference }}<br>Prediction: {{ item.record.prediction }}</p>
     </details>

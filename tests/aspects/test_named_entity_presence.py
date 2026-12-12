@@ -13,7 +13,9 @@ class MentionScoreTests(unittest.TestCase):
     def test_boundary_and_internal_insertions(self):
         for hyp, correct in [("the acme labs here", True), ("acme new labs", False)]:
             mentions = score_mentions("Acme—Labs!", hyp, [(0, 9), (9, 10)])
-            self.assertEqual([(m.text, m.correct) for m in mentions], [("Acme—Labs", correct)])
+            self.assertEqual(
+                [(m.text, m.correct) for m in mentions], [("Acme—Labs", correct)]
+            )
 
     def test_missing_model_has_setup_hint(self):
         from unittest.mock import patch
