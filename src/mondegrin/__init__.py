@@ -17,11 +17,6 @@ app = typer.Typer(
 )
 
 
-@app.callback()
-def configure() -> None:
-    load_dotenv(Path.cwd() / ".env", override=False)
-
-
 @app.command()
 def analyze(
     dataset: Path,
@@ -31,6 +26,7 @@ def analyze(
     ),
 ) -> None:
     """Compare word error rates across groups of recordings."""
+    load_dotenv(Path.cwd() / ".env", override=False)
     if (
         report_path.suffix.lower() != ".html"
         or report_path.resolve() == dataset.resolve()
