@@ -23,3 +23,5 @@ jobs:
         run: uv run --locked --only-group lint ruff check src tests
       - name: Check formatting
         run: uv run --locked --only-group lint ruff format --check src tests
+      - name: Check for unused code
+        run: uv run --locked --only-group lint vulture

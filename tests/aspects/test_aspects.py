@@ -45,7 +45,7 @@ class AspectTests(unittest.TestCase):
             ([1, 2, 2, 2, 2, 5, 6, 8], [[1, 2, 2, 2, 2], [], [5], [6, 8]]),
             ([], [[], [], [], []]),
         ]:
-            rows = [record(i, n) for i, n in enumerate(lengths)]
+            rows = [record(i, n) for i, n in enumerate(lengths, 1)]
             partition = aspect.group(rows)
             partition.check_membership(rows)
             self.assertEqual(

@@ -75,11 +75,12 @@ MONDEGRIN_DNSMOS_MODEL_PATH=models/sig_bak_ovr.onnx
 Для GPU с драйвером, совместимым с CUDA 13, запустите анализ из корня проекта:
 
 ```sh
-UV_PROJECT_ENVIRONMENT=.venv-cuda MONDEGRIN_DNSMOS_DEVICE=cuda \
-  uv run --no-group cpu --extra cuda mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
+UV_PROJECT_ENVIRONMENT=.venv-cuda uv sync --locked --no-install-package onnxruntime
+uv pip install --python .venv-cuda 'onnxruntime-gpu[cuda,cudnn]>=1.32,<1.33'
+MONDEGRIN_DNSMOS_DEVICE=cuda .venv-cuda/bin/mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
 ```
 
-GPU-зависимости находятся в отдельном окружении `.venv-cuda`. При первом запуске uv устанавливает ONNX Runtime GPU и библиотеки CUDA и cuDNN. Обычный `uv run` выбирает CPU-зависимости. При установке через pip выберите `mondegrin[cpu]` или `mondegrin[cuda]` для анализа фона.
+Обычная установка включает ONNX Runtime для CPU. Команды выше создают отдельное окружение, в котором модуль `onnxruntime` предоставляет GPU-сборка.
 
 По умолчанию DNSMOS выбирает доступный провайдер автоматически. Значение `cuda` требует успешной инициализации CUDA, а `cpu` явно выбирает CPU. Переменную можно указать в `.env`. Silero VAD и статистические сравнения выполняются на CPU.
 

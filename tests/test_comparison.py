@@ -53,7 +53,7 @@ class ComparisonTests(unittest.TestCase):
 
     def test_original_binary_bootstrap_interval(self):
         entries = [(1, 1)] * 6 + [(2, 0)] * 4 + [(4, 2)] * 4 + [(5, 1)] * 6
-        rows = [record(i, n, e) for i, (n, e) in enumerate(entries)]
+        rows = [record(i, n, e) for i, (n, e) in enumerate(entries, 1)]
         result = compare_partition(ReferenceLength(quantiles=[0.5]).group(rows), 10)
         self.assertEqual(
             result.tests[0].interval, (-0.15686274509803919, 0.5138339920948617)
