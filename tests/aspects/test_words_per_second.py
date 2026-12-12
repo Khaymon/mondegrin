@@ -4,8 +4,8 @@ import unittest
 import wave
 from pathlib import Path
 
-from mondegrin.analysis import prepare_records
 from mondegrin.aspects import WordsPerSecond
+from mondegrin.dataset import prepare_records
 
 
 class WordsPerSecondTests(unittest.TestCase):

@@ -6,7 +6,8 @@ from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mondegrin.analysis import Record, Requirement
+from mondegrin.models.registry import Requirement
+from mondegrin.records import Record
 
 
 class Partition(BaseModel):

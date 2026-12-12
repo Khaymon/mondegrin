@@ -1,8 +1,8 @@
 from typing import Literal
 
-from mondegrin.analysis import Record
 from mondegrin.aspects.audio_length import duration_seconds
 from mondegrin.aspects.quantile import QuantileAspect
+from mondegrin.records import Record
 
 
 class WordsPerSecond(QuantileAspect):

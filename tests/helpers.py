@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from mondegrin.analysis import Record
 from mondegrin.aspects import Aspect, Partition
 from mondegrin.audio import AudioFormat
 from mondegrin.models.base import AudioModel, Resource
+from mondegrin.records import Record
 
 
 def record(line, length, errors=0):

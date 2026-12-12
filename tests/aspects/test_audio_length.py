@@ -4,8 +4,8 @@ from pathlib import Path
 
 import soundfile as sf
 
-from mondegrin.analysis import Record
 from mondegrin.config import AnalysisConfig
+from mondegrin.records import Record
 
 
 class AudioLengthTests(unittest.TestCase):

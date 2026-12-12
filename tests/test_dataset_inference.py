@@ -9,7 +9,7 @@ import numpy as np
 import soundfile as sf
 from helpers import FakeModel
 
-from mondegrin import analysis
+from mondegrin import dataset
 from mondegrin.audio import MONO_16K
 from mondegrin.models.base import Resource
 from mondegrin.models.registry import REGISTRY, Requirement
@@ -37,7 +37,7 @@ class AnalysisInferenceTests(unittest.TestCase):
             )
         )
         with patch("mondegrin.models.pool.prepare_audio") as read:
-            records, excluded = analysis.prepare_records(self.dataset)
+            records, excluded = dataset.prepare_records(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
         self.assertEqual(
@@ -56,7 +56,7 @@ class AnalysisInferenceTests(unittest.TestCase):
             MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
         )
         with patch.dict(REGISTRY, {Requirement.VAD: lambda: model}):
-            records, _ = analysis.prepare_records(
+            records, _ = dataset.prepare_records(
                 self.dataset, requirements=[Requirement.VAD]
             )
         predict.assert_called_once()
@@ -74,7 +74,7 @@ class AnalysisInferenceTests(unittest.TestCase):
     def check_earliest_failure(self, model_fails):
         release = Event()
         self.dataset.write_text("\n" + self.row("one", "") + "\ninvalid")
-        parse = analysis._parse_row
+        parse = dataset._parse_row
 
         def parse_row(raw, directory):
             if raw == "invalid":
@@ -92,10 +92,10 @@ class AnalysisInferenceTests(unittest.TestCase):
         )
         with (
             patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
-            patch.object(analysis, "_parse_row", parse_row),
+            patch.object(dataset, "_parse_row", parse_row),
             self.assertRaises(ValueError) as error,
         ):
-            analysis.prepare_records(self.dataset, requirements=[Requirement.VAD])
+            dataset.prepare_records(self.dataset, requirements=[Requirement.VAD])
 
         if model_fails:
             self.assertIn("line 2: model failed", str(error.exception))
@@ -115,4 +115,4 @@ class AnalysisInferenceTests(unittest.TestCase):
             patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
             self.assertRaisesRegex(ValueError, "line 1:"),
         ):
-            analysis.prepare_records(self.dataset, requirements=[Requirement.DNSMOS])
+            dataset.prepare_records(self.dataset, requirements=[Requirement.DNSMOS])

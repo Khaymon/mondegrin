@@ -1,7 +1,7 @@
 from typing import Literal
 
-from mondegrin.analysis import Record
 from mondegrin.aspects.quantile import QuantileAspect
+from mondegrin.records import Record
 
 
 class ReferenceLength(QuantileAspect):

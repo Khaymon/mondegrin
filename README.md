@@ -118,7 +118,7 @@ MONDEGRIN_DNSMOS_DEVICE=gpu .venv-gpu/bin/mondegrin analyze data/dataset.jsonl -
 ```python
 from typing import Literal
 
-from mondegrin.analysis import Record
+from mondegrin.records import Record
 from mondegrin.aspects.base import Aspect, Partition
 
 
@@ -136,4 +136,4 @@ class AudioFormat(Aspect):
 
 В `aspects/__init__.py` импортируйте `AudioFormat` и добавьте этот класс в объединение `ConfiguredAspect`. Затем добавьте в YAML элемент `- type: audio_format`. Параметры аспекта объявляйте обычными Pydantic-полями подкласса. Метод получает весь датасет и возвращает каждую запись ровно в одной группе. Порядок групп определяет порядок строк отчёта. Результаты описывают WER целых реплик.
 
-Аспект объявляет список требований в атрибуте класса `requirements`. По умолчанию список пуст. Если нужны интервалы речи, импортируйте `Requirement` из `mondegrin.analysis` и укажите `requirements = [Requirement.VAD]`. Перед анализом Mondegrin объединяет требования выбранных аспектов. Если среди них есть `vad`, Silero один раз размечает каждый используемый путь к аудио. Все выбранные аспекты получают эту разметку в `record.speech_activity`. Поле `total_samples` и границы полуоткрытых интервалов `intervals` выражены в отсчётах при 16 кГц. Пустой список интервалов означает, что детектор обработал запись и не нашёл речи.
+Аспект объявляет список требований в атрибуте класса `requirements`. По умолчанию список пуст. Если нужны интервалы речи, импортируйте `Requirement` из `mondegrin.models.registry` и укажите `requirements = [Requirement.VAD]`. Перед анализом Mondegrin объединяет требования выбранных аспектов. Если среди них есть `vad`, Silero один раз размечает каждый используемый путь к аудио. Все выбранные аспекты получают эту разметку в `record.speech_activity`. Поле `total_samples` и границы полуоткрытых интервалов `intervals` выражены в отсчётах при 16 кГц. Пустой список интервалов означает, что детектор обработал запись и не нашёл речи.

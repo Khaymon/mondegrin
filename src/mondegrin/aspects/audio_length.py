@@ -3,8 +3,8 @@ from typing import Literal
 
 import soundfile as sf
 
-from mondegrin.analysis import Record
 from mondegrin.aspects.quantile import QuantileAspect
+from mondegrin.records import Record
 
 
 def duration_seconds(record: Record) -> Fraction:

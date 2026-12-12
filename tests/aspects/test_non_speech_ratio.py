@@ -5,10 +5,11 @@ from pathlib import Path
 
 import soundfile as sf
 
-from mondegrin.analysis import Record, Requirement, prepare_records
 from mondegrin.aspects.non_speech_ratio import NonSpeechRatio, non_speech_fraction
 from mondegrin.config import AnalysisConfig
-from mondegrin.records import SpeechActivity
+from mondegrin.dataset import prepare_records
+from mondegrin.models.registry import Requirement
+from mondegrin.records import Record, SpeechActivity
 
 
 class ConfigTests(unittest.TestCase):

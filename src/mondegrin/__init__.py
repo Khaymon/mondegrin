@@ -5,9 +5,9 @@ from typing import Annotated
 import typer
 from dotenv import load_dotenv
 
-from mondegrin.analysis import prepare_records
 from mondegrin.comparison import compare_partition
 from mondegrin.config import AnalysisConfig
+from mondegrin.dataset import prepare_records
 from mondegrin.report import render
 
 app = typer.Typer(

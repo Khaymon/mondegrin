@@ -1,8 +1,9 @@
 from collections.abc import Iterable
 from typing import Literal
 
-from mondegrin.analysis import Record, Requirement
 from mondegrin.aspects.quantile import QuantileAspect
+from mondegrin.models.registry import Requirement
+from mondegrin.records import Record
 
 
 def non_speech_fraction(

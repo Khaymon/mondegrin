@@ -3,9 +3,10 @@ from typing import ClassVar, Literal
 
 from pydantic import Field
 
-from mondegrin.analysis import Record, Requirement
 from mondegrin.aspects.base import Partition
 from mondegrin.aspects.quantile import QuantileAspect, Quantiles
+from mondegrin.models.registry import Requirement
+from mondegrin.records import Record
 
 
 class DNSMOSAspect(QuantileAspect):

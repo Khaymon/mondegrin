@@ -14,12 +14,11 @@ from pydantic import Field
 from typer.testing import CliRunner
 
 from mondegrin import app
-from mondegrin.analysis import Requirement
 from mondegrin.aspects import NonSpeechRatio, ReferenceLength
 from mondegrin.config import AnalysisConfig
 from mondegrin.models.base import Resource
 from mondegrin.models.dnsmos import DNSMOS
-from mondegrin.models.registry import REGISTRY
+from mondegrin.models.registry import REGISTRY, Requirement
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import SpeechActivity
 
