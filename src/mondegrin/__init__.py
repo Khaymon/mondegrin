@@ -1,4 +1,3 @@
-import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Annotated
@@ -7,7 +6,6 @@ import typer
 from dotenv import load_dotenv
 
 from mondegrin.analysis import prepare_records
-from mondegrin.aspects import ReferenceLength
 from mondegrin.comparison import compare_partition
 from mondegrin.config import load_aspects
 from mondegrin.report import render
@@ -27,32 +25,20 @@ def configure() -> None:
 @app.command()
 def analyze(
     dataset: Path,
-    output: Annotated[Path, typer.Option("-o", "--output")] = Path("report.html"),
     config: Annotated[
-        Path | None, typer.Option(help="YAML file listing the aspects to analyze")
-    ] = None,
-    quantiles: Annotated[
-        list[float] | None,
-        typer.Option(
-            help="Reference length quantiles in increasing order (default: 0.25)"
-        ),
-    ] = None,
+        Path, typer.Option(help="YAML file listing the aspects to analyze")
+    ],
+    output: Annotated[Path, typer.Option("-o", "--output")] = Path("report.html"),
     min_group_size: Annotated[int, typer.Option(min=2)] = 10,
 ) -> None:
     """Compare word error rates across groups of recordings."""
-    if config is not None and quantiles:
-        raise typer.BadParameter("--config and --quantiles are mutually exclusive")
     if output.suffix.lower() != ".html" or output.resolve() == dataset.resolve():
         raise typer.BadParameter("choose a separate HTML file for the output")
-    if config and config.resolve() == output.resolve():
+    if config.resolve() == output.resolve():
         raise typer.BadParameter("the output and config paths must be different")
     tmp = None
     try:
-        aspects = (
-            load_aspects(config)
-            if config
-            else [ReferenceLength(quantiles=quantiles or [0.25])]
-        )
+        aspects = load_aspects(config)
         requirements = {
             requirement for aspect in aspects for requirement in aspect.requirements
         }
@@ -77,24 +63,3 @@ def analyze(
         if tmp is not None:
             tmp.unlink(missing_ok=True)
     print(output)
-
-
-def main() -> None:
-    # Typer accepts repeated list options. Expand the existing space-separated syntax.
-    args = sys.argv[1:].copy()
-    index = 0
-    while index < len(args):
-        if args[index] == "--":
-            break
-        if args[index] == "--quantiles":
-            index += 2
-            while index < len(args) and not args[index].startswith("-"):
-                args.insert(index, "--quantiles")
-                index += 2
-        else:
-            index += 1
-    try:
-        app(args=args, prog_name="mondegrin")
-    except SystemExit as exc:
-        if exc.code != 0:
-            raise

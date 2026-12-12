@@ -1,19 +1,17 @@
 import base64
-import io
 import json
 import math
 import re
-import sys
 import tempfile
 import unittest
 import wave
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 from helpers import ByLine
+from typer.testing import CliRunner
 
-from mondegrin import main
+from mondegrin import app
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
 from mondegrin.models.base import Resource
@@ -30,6 +28,7 @@ class ReportTests(unittest.TestCase):
         root = Path(tmp.name)
         self.data = root / "data.jsonl"
         self.cfg = root / "analysis.yaml"
+        self.cfg.write_text("aspects: [{name: reference_length}]")
         self.out = root / "report.html"
         self.wav = root / "clip.wav"
         with wave.open(str(self.wav), "wb") as stream:
@@ -54,34 +53,30 @@ class ReportTests(unittest.TestCase):
             )
         )
 
+    def invoke_cli(self, *args):
+        return CliRunner().invoke(
+            app, ["analyze", str(self.data), "-o", str(self.out), *map(str, args)]
+        )
+
     def run_cli(self, *args):
-        argv = [
-            "mondegrin",
-            "analyze",
-            str(self.data),
-            "-o",
-            str(self.out),
-            *map(str, args),
-        ]
-        with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
-            main()
+        result = self.invoke_cli("--config", self.cfg, *args)
+        self.assertEqual(result.exit_code, 0, result.output)
         return self.out.read_text()
 
     def test_lexical_rarity_report(self):
         self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])
         self.cfg.write_text("aspects: [{name: lexical_rarity}]")
-        html = self.run_cli("--config", self.cfg)
+        html = self.run_cli()
         self.assertIn("Lexical rarity", html)
         self.assertIn("IDF", html)
         self.assertIn("Q(0.8) = 0.0", html)
         self.assertIn(f"Q(1) = {math.log(5) / 2}", html)
 
-    def test_default_and_yaml_match(self):
-        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.25]}]")
+    def test_reference_length_default_quantile(self):
         default = self.run_cli()
         self.assertIn("66.67%", default)
-        self.assertEqual(self.run_cli("--quantiles", "0.25"), default)
-        self.assertEqual(self.run_cli("--config", self.cfg), default)
+        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.25]}]")
+        self.assertEqual(self.run_cli(), default)
 
     def test_selected_aspects_share_prepared_speech_activity(self):
         class AnnotatedLines(ByLine):
@@ -107,7 +102,7 @@ class ReportTests(unittest.TestCase):
                         self.cfg.write_text(
                             json.dumps({"aspects": [{"name": name} for name in names]})
                         )
-                        html = self.run_cli("--config", self.cfg)
+                        html = self.run_cli()
                         vad.assert_called_once_with(sequence=True)
                         annotate.assert_called_once()
                         if "non_speech_ratio" in names:
@@ -128,7 +123,7 @@ class ReportTests(unittest.TestCase):
                 "background_noise_bak": 2.75,
                 "overall_quality_ovrl": 2.5,
             }
-            html = self.run_cli("--config", self.cfg)
+            html = self.run_cli()
             annotate.assert_called_once()
         for metric, score in [("SIG", 3.25), ("BAK", 2.75), ("OVRL", 2.5)]:
             with self.subTest(metric=metric):
@@ -137,43 +132,39 @@ class ReportTests(unittest.TestCase):
                 self.assertIn(f"{metric} {score:.2f}", html)
         self.assertIn("12 errors / 54 reference words", html)
 
-    def test_multiple_quantiles_via_yaml_and_cli(self):
+    def test_multiple_quantiles_via_yaml(self):
         self.cfg.write_text(
             "aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]"
         )
-        html = self.run_cli("--config", self.cfg)
-        self.assertEqual(html, self.run_cli("--quantiles", "0.2", "0.8"))
+        html = self.run_cli()
         self.assertIn("0.8", html)
 
-    def test_validation_precedes_dataset_and_flags_conflict(self):
+    def test_config_required_and_validated_before_dataset(self):
         self.wav.unlink()
         self.cfg.write_text("aspects: [{name: typo}]")
-        for args, hint in [
-            (("--config", self.cfg), "typo"),
-            (("--config", self.cfg, "--quantiles", "0.25"), "--quantiles"),
-        ]:
-            error = io.StringIO()
-            with redirect_stderr(error), self.assertRaises(SystemExit):
-                self.run_cli(*args)
-            self.assertIn(hint, error.getvalue())
-            self.assertFalse(self.out.exists())
+        missing = self.invoke_cli()
+        self.assertEqual(missing.exit_code, 2)
+        self.assertIn("--config", missing.output)
+        invalid = self.invoke_cli("--config", self.cfg)
+        self.assertEqual(invalid.exit_code, 1)
+        self.assertIn("typo", invalid.output)
+        self.assertFalse(self.out.exists())
 
     def test_duplicate_setting_rejected_before_reading_audio(self):
         self.wav.unlink()
         self.cfg.write_text(
             "aspects: [{name: reference_length, quantiles: [0.1], quantiles: [0.2]}]"
         )
-        error = io.StringIO()
-        with redirect_stderr(error), self.assertRaises(SystemExit):
-            self.run_cli("--config", self.cfg)
-        self.assertIn("duplicate key 'quantiles'", error.getvalue())
+        result = self.invoke_cli("--config", self.cfg)
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("duplicate key 'quantiles'", result.output)
         self.assertFalse(self.out.exists())
 
     def test_registered_aspects_and_standalone_examples(self):
         self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
         with patch.dict(ASPECTS, by_line=ByLine):
-            html = self.run_cli("--config", self.cfg)
-            self.assertEqual(html, self.run_cli("--config", self.cfg))
+            html = self.run_cli()
+            self.assertEqual(html, self.run_cli())
         before, sections = html.split('<section id="aspect-1"', 1)
         self.assertLess(before.index("[Q(0), Q(0.25)]"), before.index("Group 0"))
         self.assertLess(
@@ -199,7 +190,7 @@ class ReportTests(unittest.TestCase):
         self.write_dataset(rows)
         self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
         with patch.dict(ASPECTS, by_line=ByLine):
-            html = self.run_cli("--config", self.cfg, "--min-group-size", "2")
+            html = self.run_cli("--min-group-size", "2")
         summary = html.split("</ol>", 1)[0]
         self.assertIn("42 errors / 60 reference words", summary)
         self.assertIn("32 of 42 errors", summary)
@@ -220,11 +211,12 @@ class ReportTests(unittest.TestCase):
             for _ in range(12)
         ]
         self.write_dataset(rows)
+        self.cfg.write_text(
+            "aspects: [{name: reference_length, quantiles: [0.2, 0.6]}]"
+        )
         for minimum in ("10", "50"):
             with self.subTest(minimum=minimum):
-                html = self.run_cli(
-                    "--quantiles", "0.2", "0.6", "--min-group-size", minimum
-                )
+                html = self.run_cli("--min-group-size", minimum)
                 panel_ids = re.findall(r'<a id="tab-1-group-\d+" href="#([^"]+)"', html)
                 self.assertEqual(len(set(panel_ids)), 3)
                 for panel_id in panel_ids:
