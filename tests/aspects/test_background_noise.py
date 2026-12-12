@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from mondegrin.models.dnsmos import DNSMOS
+from mondegrin.models.dnsmos import CPU_PROVIDER_NAME, DNSMOS
 
 
 class BackgroundNoiseTests(unittest.TestCase):
@@ -31,17 +31,17 @@ class BackgroundNoiseTests(unittest.TestCase):
         with (
             patch.dict(
                 os.environ,
-                MONDEGRIN_DNSMOS_DEVICE="cuda",
+                MONDEGRIN_DNSMOS_DEVICE="CUDA",
                 MONDEGRIN_DNSMOS_MODEL_PATH=__file__,
             ),
             patch(
                 "mondegrin.models.dnsmos.ort.get_available_providers",
-                return_value=["CPUExecutionProvider"],
+                return_value=[CPU_PROVIDER_NAME],
             ),
             patch("mondegrin.models.dnsmos.ort.InferenceSession") as session,
             self.assertRaisesRegex(ValueError, "CUDA is unavailable"),
         ):
-            session.return_value.get_providers.return_value = ["CPUExecutionProvider"]
+            session.return_value.get_providers.return_value = [CPU_PROVIDER_NAME]
             DNSMOS()
 
     def real_scorer(self):

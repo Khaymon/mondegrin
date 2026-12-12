@@ -1,16 +1,32 @@
 """Local utterance-level background quality using Microsoft's regular DNSMOS P.835."""
 
-import os
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import onnxruntime as ort
 import soundfile as sf
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from scipy.signal import resample_poly
 
 from mondegrin.audio import SAMPLE_RATE
 
 WINDOW = 144_160
+CUDA_PROVIDER_NAME = "CUDAExecutionProvider"
+CPU_PROVIDER_NAME = "CPUExecutionProvider"
+CUDA_PROVIDER = (
+    CUDA_PROVIDER_NAME,
+    {
+        "cudnn_conv_algo_search": "HEURISTIC",
+        "use_tf32": "0",
+    },
+)
+
+
+def _hop_count(sample_count: int) -> int:
+    # Match dnsmos_local.py, including its rounding before the hop count.
+    return int(sample_count // SAMPLE_RATE - 9.01) + 1
 
 
 def _calibrate_bak(raw: float) -> float:
@@ -19,39 +35,42 @@ def _calibrate_bak(raw: float) -> float:
     return (-0.13166888 * raw + 1.60915514) * raw - 0.39604546
 
 
-class DNSMOS:
-    def __init__(self):
-        path = os.getenv("MONDEGRIN_DNSMOS_MODEL_PATH")
-        if not path:
-            raise ValueError(
-                "Set MONDEGRIN_DNSMOS_MODEL_PATH to the sig_bak_ovr.onnx file."
-            )
-        model = Path(path).expanduser()
+class DNSMOSSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="MONDEGRIN_DNSMOS_", populate_by_name=True
+    )
+
+    model_path: Path = Field(validation_alias="MONDEGRIN_DNSMOS_MODEL_PATH")
+    device: Literal["auto", "cpu", "cuda"] = "auto"
+
+    @field_validator("model_path")
+    @classmethod
+    def validate_model_path(cls, path: Path) -> Path:
+        model = path.expanduser()
         if not model.is_file():
             raise FileNotFoundError(f"Missing DNSMOS weights: {model}")
+        return model
+
+    @field_validator("device", mode="before")
+    @classmethod
+    def normalize_device(cls, value):
+        return value.lower() if isinstance(value, str) else value
+
+
+class DNSMOS:
+    def __init__(self, settings: DNSMOSSettings | None = None):
+        settings = settings or DNSMOSSettings()
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
-        device = os.getenv("MONDEGRIN_DNSMOS_DEVICE", "auto").lower()
-        if device not in {"auto", "cpu", "cuda"}:
-            raise ValueError("MONDEGRIN_DNSMOS_DEVICE must be auto, cpu or cuda.")
-        providers = ["CPUExecutionProvider"]
-        if device != "cpu" and "CUDAExecutionProvider" in ort.get_available_providers():
+        device = settings.device
+        providers = [CPU_PROVIDER_NAME]
+        if device != "cpu" and CUDA_PROVIDER_NAME in ort.get_available_providers():
             ort.preload_dlls(directory="")
-            providers.insert(
-                0,
-                (
-                    "CUDAExecutionProvider",
-                    {
-                        "cudnn_conv_algo_search": "HEURISTIC",
-                        "use_tf32": "0",
-                    },
-                ),
-            )
-        self.session = ort.InferenceSession(str(model), options, providers=providers)
-        if (
-            device == "cuda"
-            and "CUDAExecutionProvider" not in self.session.get_providers()
-        ):
+            providers.insert(0, CUDA_PROVIDER)
+        self.session = ort.InferenceSession(
+            str(settings.model_path), options, providers=providers
+        )
+        if device == "cuda" and CUDA_PROVIDER_NAME not in self.session.get_providers():
             raise ValueError(
                 "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
                 "the cuda extra in a separate environment (see README)."
@@ -67,13 +86,12 @@ class DNSMOS:
         while len(samples) < WINDOW:
             samples = np.tile(samples, 2)
 
-        # Match dnsmos_local.py, including its rounding before the hop count.
-        hops = int(len(samples) // SAMPLE_RATE - 9.01) + 1
-        scores = []
-        for hop in range(hops):
-            start = hop * SAMPLE_RATE
-            window = samples[start : start + WINDOW]
-            prediction = self.session.run(None, {"input_1": window[None, :]})
-            raw = float(prediction[0][0, 1])
-            scores.append(_calibrate_bak(raw))
-        return sum(scores) / len(scores)
+        hops = _hop_count(len(samples))
+        return sum(self._score_window(samples, hop) for hop in range(hops)) / hops
+
+    def _score_window(self, samples: np.ndarray, hop: int) -> float:
+        start = hop * SAMPLE_RATE
+        window = samples[start : start + WINDOW]
+        prediction = self.session.run(None, {"input_1": window[None, :]})
+        raw = float(prediction[0][0, 1])
+        return _calibrate_bak(raw)
