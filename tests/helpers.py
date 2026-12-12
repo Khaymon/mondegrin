@@ -5,7 +5,7 @@ from pathlib import Path
 from mondegrin.analysis import Record
 from mondegrin.aspects import Aspect, Partition
 from mondegrin.audio import AudioFormat
-from mondegrin.models.base import AudioModel
+from mondegrin.models.base import AudioModel, Resource
 
 
 def record(line, length, errors=0):
@@ -34,7 +34,7 @@ class ByLine(Aspect):
 @dataclass
 class FakeModel(AudioModel):
     input_format: AudioFormat
-    resource: str
+    resource: Resource
     fields: frozenset[str]
     predict: Callable
 

@@ -4,7 +4,7 @@ import numpy as np
 from silero_vad import get_speech_timestamps_sequence, load_silero_vad
 
 from mondegrin.audio import MONO_16K
-from mondegrin.models.base import AudioModel
+from mondegrin.models.base import AudioModel, Resource
 from mondegrin.records import SpeechActivity
 
 
@@ -12,7 +12,7 @@ class SileroVAD(AudioModel):
     """Detect speech in audio files using one locally loaded model."""
 
     input_format = MONO_16K
-    resource = "cpu"
+    resource = Resource.CPU
     fields = frozenset({"speech_activity"})
 
     def __init__(self):

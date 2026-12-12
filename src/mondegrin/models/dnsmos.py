@@ -9,7 +9,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import MONO_16K
-from mondegrin.models.base import AudioModel
+from mondegrin.models.base import AudioModel, Resource
 
 WINDOW = 144_160
 CUDA_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -69,9 +69,11 @@ class DNSMOS(AudioModel):
             str(settings.model_path), options, providers=providers
         )
         self.resource = (
-            "gpu" if CUDA_PROVIDER_NAME in self.session.get_providers() else "cpu"
+            Resource.GPU
+            if CUDA_PROVIDER_NAME in self.session.get_providers()
+            else Resource.CPU
         )
-        if device == "cuda" and self.resource != "gpu":
+        if device == "cuda" and self.resource != Resource.GPU:
             raise ValueError(
                 "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
                 "ONNX Runtime GPU in a separate environment (see README)."

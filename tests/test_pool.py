@@ -10,6 +10,7 @@ import numpy as np
 from helpers import FakeModel
 
 from mondegrin.audio import MONO_16K
+from mondegrin.models.base import Resource
 from mondegrin.models.pool import InferencePool, PoolSettings
 
 
@@ -45,8 +46,8 @@ class InferenceTests(unittest.TestCase):
             return {}
 
         models = [
-            FakeModel(MONO_16K, "cpu", frozenset(), first),
-            FakeModel(MONO_16K, "cpu", frozenset(), second),
+            FakeModel(MONO_16K, Resource.CPU, frozenset(), first),
+            FakeModel(MONO_16K, Resource.CPU, frozenset(), second),
         ]
 
         def prepare(path, formats):
@@ -87,7 +88,7 @@ class InferenceTests(unittest.TestCase):
             started.set()
             pool.submit(Path("next"), capacity + 1)
 
-        model = FakeModel(MONO_16K, "cpu", frozenset(), annotate)
+        model = FakeModel(MONO_16K, Resource.CPU, frozenset(), annotate)
         with (
             patch(
                 "mondegrin.models.pool.prepare_audio",
@@ -129,8 +130,8 @@ class InferenceTests(unittest.TestCase):
             return {MONO_16K: np.array([int(path.name)])}
 
         models = [
-            FakeModel(MONO_16K, "cpu", frozenset(), cpu),
-            FakeModel(MONO_16K, "gpu", frozenset(), gpu),
+            FakeModel(MONO_16K, Resource.CPU, frozenset(), cpu),
+            FakeModel(MONO_16K, Resource.GPU, frozenset(), gpu),
         ]
         with (
             patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
@@ -167,7 +168,7 @@ class InferenceTests(unittest.TestCase):
             active.release()
             return {}
 
-        model = FakeModel(MONO_16K, "cpu", frozenset(), annotate)
+        model = FakeModel(MONO_16K, Resource.CPU, frozenset(), annotate)
         with (
             patch("mondegrin.models.pool.prepare_audio", prepare),
             InferencePool([model, model]) as pool,

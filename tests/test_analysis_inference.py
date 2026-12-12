@@ -11,6 +11,7 @@ from helpers import FakeModel
 
 from mondegrin import analysis
 from mondegrin.audio import MONO_16K
+from mondegrin.models.base import Resource
 from mondegrin.models.registry import REGISTRY, Requirement
 
 
@@ -58,7 +59,7 @@ class AnalysisInferenceTests(unittest.TestCase):
             self.assertTrue(release.wait(5))
             raise ValueError("model failed")
 
-        model = FakeModel(MONO_16K, "cpu", frozenset({"speech_activity"}), fail)
+        model = FakeModel(MONO_16K, Resource.CPU, frozenset({"speech_activity"}), fail)
         with (
             patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
             patch.object(analysis, "_parse_row", parse_row),
@@ -70,7 +71,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         self.dataset.write_text(self.row("one", "") + "\ninvalid")
         model = FakeModel(
             MONO_16K,
-            "cpu",
+            Resource.CPU,
             frozenset({"speech_quality_sig"}),
             lambda samples: {"speech_quality_sig": float("nan")},
         )

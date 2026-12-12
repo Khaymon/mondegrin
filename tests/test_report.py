@@ -16,6 +16,7 @@ from helpers import ByLine
 from mondegrin import main
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
+from mondegrin.models.base import Resource
 from mondegrin.models.dnsmos import DNSMOS
 from mondegrin.models.registry import REGISTRY
 from mondegrin.models.vad import SileroVAD
@@ -117,7 +118,7 @@ class ReportTests(unittest.TestCase):
             "aspects: [{name: background_noise}, {name: speech_quality}, {name: overall_quality}]"
         )
         model = object.__new__(DNSMOS)
-        model.resource = "cpu"
+        model.resource = Resource.CPU
         with (
             patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
             patch.object(model, "annotate") as annotate,
