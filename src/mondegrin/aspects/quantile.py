@@ -13,7 +13,7 @@ from mondegrin.aspects.base import Aspect, Partition
 Quantiles = list[Annotated[float, Field(gt=0, lt=1)]]
 
 
-class QuantileAspect(Aspect):
+class CorpusQuantileAspect(Aspect):
     description: ClassVar[str]
     quantiles: Quantiles = Field(default_factory=lambda: [0.25], min_length=1)
 
@@ -25,8 +25,8 @@ class QuantileAspect(Aspect):
         return quantiles
 
     @abstractmethod
-    def measure(self, record: Record) -> float:
-        """Measure one recording in the units given by the aspect description."""
+    def measures(self, records: list[Record]) -> list[float]:
+        """Return one measurement per input record in the same order."""
 
     def group(self, records: list[Record]) -> Partition:
         boundaries = [f"Q({q})" for q in (0, *self.quantiles, 1)]
@@ -38,7 +38,7 @@ class QuantileAspect(Aspect):
                 rule="No recordings available to calculate quantiles.", groups=groups
             )
 
-        values = [self.measure(record) for record in records]
+        values = self.measures(records)
         ordered = sorted(values)
         ranks = [math.ceil(Decimal(str(q)) * len(values)) for q in self.quantiles]
         cutoffs = [ordered[rank - 1] for rank in ranks]
@@ -53,3 +53,12 @@ class QuantileAspect(Aspect):
             )
         )
         return Partition(rule=f"{self.description} {thresholds}.", groups=groups)
+
+
+class QuantileAspect(CorpusQuantileAspect):
+    @abstractmethod
+    def measure(self, record: Record) -> float:
+        """Measure one recording in the units given by the aspect description."""
+
+    def measures(self, records: list[Record]) -> list[float]:
+        return [self.measure(record) for record in records]
