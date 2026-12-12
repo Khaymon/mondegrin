@@ -59,6 +59,5 @@ ignore_decorators = ["@field_validator", "@app.callback", "@app.command"]
 ignore_names = [
     "cls",                  # Pydantic validator parameter
     "model_config",         # Pydantic model configuration
-    "construct_mapping",    # PyYAML loader hook
     "intra_op_num_threads", # ONNX Runtime session option
 ]

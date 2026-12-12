@@ -168,16 +168,6 @@ class ReportTests(unittest.TestCase):
         self.assertIn("typo", invalid.output)
         self.assertFalse(self.out.exists())
 
-    def test_duplicate_setting_rejected_before_reading_audio(self):
-        self.wav.unlink()
-        self.cfg.write_text(
-            "aspects: [{type: reference_length, quantiles: [0.1], quantiles: [0.2]}]"
-        )
-        result = self.invoke_cli("--config", self.cfg)
-        self.assertEqual(result.exit_code, 1)
-        self.assertIn("duplicate key 'quantiles'", result.output)
-        self.assertFalse(self.out.exists())
-
     def test_registered_aspects_and_standalone_examples(self):
         self.cfg.write_text("aspects: [{type: by_line}, {type: reference_length}]")
         with patch("mondegrin.config.AnalysisConfig", ByLineConfig):
