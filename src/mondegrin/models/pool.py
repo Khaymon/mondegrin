@@ -48,29 +48,38 @@ class InferencePool(ExitStack):
         self.pending: dict[Path, Pending] = {}
         self.results: dict[Path, dict[str, object]] = {}
         self.failure: InferenceError | None = None
-        self.lock = Lock()
+        self._failure_lock = Lock()
 
     def _run(
         self, prepared: dict[AudioFormat, np.ndarray], line: int, path: Path
     ) -> dict[str, object]:
         fields = {}
         for model in self.models:
-            with self._model_locks[id(model)]:
-                with self.lock:
-                    if self.failure is not None and line > self.failure.line:
-                        return {}
-                try:
-                    fields.update(model.run(prepared[model.input_format]))
-                except Exception as exc:
-                    error = InferenceError(line, path, exc)
-                    with self.lock:
-                        if self.failure is None or line < self.failure.line:
-                            self.failure = error
-                    raise error from exc
+            result = self._run_model(model, prepared[model.input_format], line, path)
+            if result is None:
+                return {}
+            fields.update(result)
         return fields
 
+    def _run_model(
+        self, model: AudioModel, samples: np.ndarray, line: int, path: Path
+    ) -> dict[str, object] | None:
+        """Return None when an earlier row has already failed."""
+        with self._model_locks[id(model)]:
+            with self._failure_lock:
+                if self.failure is not None and line > self.failure.line:
+                    return None
+            try:
+                return model.run(samples)
+            except Exception as exc:
+                error = InferenceError(line, path, exc)
+                with self._failure_lock:
+                    if self.failure is None or line < self.failure.line:
+                        self.failure = error
+                raise error from exc
+
     def check_failure(self) -> None:
-        with self.lock:
+        with self._failure_lock:
             failure = self.failure
         if failure is not None:
             self.finish(before_line=failure.line)
