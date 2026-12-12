@@ -11,7 +11,9 @@ def duration_seconds(record: Record) -> Fraction:
         info = sf.info(record.audio)
         return Fraction(info.frames, info.samplerate)
     except (sf.LibsndfileError, OSError) as exc:
-        raise ValueError(f"Cannot read audio duration for {record.audio} (line {record.line}): {exc}") from exc
+        raise ValueError(
+            f"Cannot read audio duration for {record.audio} (line {record.line}): {exc}"
+        ) from exc
 
 
 class AudioLength(QuantileAspect):

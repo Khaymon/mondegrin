@@ -19,7 +19,7 @@ class ConfigTests(unittest.TestCase):
         self.path.write_text("aspects: [{name: non_speech_ratio, quantiles: [0.8]}]")
 
     def test_select_aspect_and_quantile(self):
-        aspect, = load_aspects(self.path)
+        (aspect,) = load_aspects(self.path)
         self.assertIsInstance(aspect, NonSpeechRatio)
         self.assertEqual(aspect.quantiles, [0.8])
 
@@ -34,7 +34,14 @@ class IntervalTests(unittest.TestCase):
 
 class NonSpeechRatioTests(unittest.TestCase):
     def test_measure_uses_prepared_intervals_without_reading_audio(self):
-        record = Record(audio=Path("absent.wav"), line=1, reference="one", prediction="", length=1, errors=1)
+        record = Record(
+            audio=Path("absent.wav"),
+            line=1,
+            reference="one",
+            prediction="",
+            length=1,
+            errors=1,
+        )
         aspect = NonSpeechRatio()
         with self.assertRaisesRegex(ValueError, "Missing VAD annotation"):
             aspect.measure(record)
@@ -47,10 +54,14 @@ class NonSpeechRatioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             audio = Path(tmp, "empty.wav")
             dataset = Path(tmp, "dataset.jsonl")
-            dataset.write_text(json.dumps(dict(audio=audio.name, reference="one", prediction="")))
+            dataset.write_text(
+                json.dumps(dict(audio=audio.name, reference="one", prediction=""))
+            )
             with self.assertRaisesRegex(ValueError, r"line 1: .*empty.wav"):
                 load(dataset, requirements=[Requirement.VAD])
             with sf.SoundFile(audio, "w", 16000, 1):
                 pass
-            with self.assertRaisesRegex(ValueError, r"line 1: Zero-duration recording: .*empty.wav"):
+            with self.assertRaisesRegex(
+                ValueError, r"line 1: Zero-duration recording: .*empty.wav"
+            ):
                 load(dataset, requirements=[Requirement.VAD])

@@ -4,7 +4,9 @@ from mondegrin.analysis import Record, Requirement
 from mondegrin.aspects.quantile import QuantileAspect
 
 
-def non_speech_fraction(total_samples: int, intervals: Iterable[tuple[int, int]]) -> float:
+def non_speech_fraction(
+    total_samples: int, intervals: Iterable[tuple[int, int]]
+) -> float:
     """Return the fraction outside the union of half-open speech intervals."""
     covered_until = 0
     speech_samples = 0
@@ -26,5 +28,7 @@ class NonSpeechRatio(QuantileAspect):
     def measure(self, record: Record) -> float:
         activity = record.speech_activity
         if activity is None:
-            raise ValueError(f"Missing VAD annotation for {record.audio} (line {record.line})")
+            raise ValueError(
+                f"Missing VAD annotation for {record.audio} (line {record.line})"
+            )
         return non_speech_fraction(activity.total_samples, activity.intervals)

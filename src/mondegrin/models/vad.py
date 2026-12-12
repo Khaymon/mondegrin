@@ -28,8 +28,13 @@ class SileroVAD:
         if rate != SAMPLE_RATE:
             mono = resample_poly(mono, SAMPLE_RATE, rate)
         segments = get_speech_timestamps(
-            mono, self._model, sampling_rate=SAMPLE_RATE, threshold=0.5,
-            min_silence_duration_ms=100, min_speech_duration_ms=0, speech_pad_ms=0,
+            mono,
+            self._model,
+            sampling_rate=SAMPLE_RATE,
+            threshold=0.5,
+            min_silence_duration_ms=100,
+            min_speech_duration_ms=0,
+            speech_pad_ms=0,
         )
         return SpeechActivity(
             total_samples=len(mono),

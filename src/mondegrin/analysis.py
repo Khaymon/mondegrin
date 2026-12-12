@@ -1,7 +1,6 @@
 """Word alignment and corpus-level WER comparisons."""
 
 import json
-import random
 import sys
 import unicodedata
 import wave
@@ -17,8 +16,9 @@ from mondegrin.records import Record
 
 
 def words(text):
-    return "".join(" " if unicodedata.category(c).startswith("P") else c
-                   for c in text.casefold()).split()
+    return "".join(
+        " " if unicodedata.category(c).startswith("P") else c for c in text.casefold()
+    ).split()
 
 
 def align(reference, prediction, *, traceback=False):
@@ -35,7 +35,9 @@ def align(reference, prediction, *, traceback=False):
             best = min(diagonal, deletion, insertion)
             row.append(best)
             if traceback:
-                directions.append(0 if best == diagonal else 1 if best == deletion else 2)
+                directions.append(
+                    0 if best == diagonal else 1 if best == deletion else 2
+                )
         previous = row
         if traceback:
             steps.append(directions)
@@ -73,15 +75,22 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
         if sys.stderr.isatty() and source.seekable():
             total = sum(1 for _ in source)
             source.seek(0)
-        rows = tqdm(source, total=total, desc="Analyzing dataset", unit="line", disable=None)
+        rows = tqdm(
+            source, total=total, desc="Analyzing dataset", unit="line", disable=None
+        )
         for line, raw in enumerate(rows, 1):
             if not raw.strip():
                 continue
             try:
                 obj = json.loads(raw)
-                if (not isinstance(obj, dict) or set(obj) != {"audio", "reference", "prediction"}
-                        or not all(isinstance(v, str) for v in obj.values())):
-                    raise ValueError("expected exactly three string fields: audio, reference, prediction")
+                if (
+                    not isinstance(obj, dict)
+                    or set(obj) != {"audio", "reference", "prediction"}
+                    or not all(isinstance(v, str) for v in obj.values())
+                ):
+                    raise ValueError(
+                        "expected exactly three string fields: audio, reference, prediction"
+                    )
                 audio = path.parent / obj["audio"]
                 if audio.suffix.lower() not in {".wav", ".mp3"} or not audio.is_file():
                     raise ValueError(f"expected an existing WAV or MP3 file: {audio}")
@@ -98,16 +107,20 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     from mondegrin.models.dnsmos import DNSMOS
 
                     score_noise = cache(DNSMOS().score)
-                records.append(Record(
-                    line=line,
-                    audio=audio,
-                    reference=obj["reference"],
-                    prediction=obj["prediction"],
-                    length=len(ref),
-                    errors=distance,
-                    background_noise_bak=score_noise(audio) if score_noise else None,
-                    speech_activity=detect_speech(audio) if detect_speech else None,
-                ))
+                records.append(
+                    Record(
+                        line=line,
+                        audio=audio,
+                        reference=obj["reference"],
+                        prediction=obj["prediction"],
+                        length=len(ref),
+                        errors=distance,
+                        background_noise_bak=score_noise(audio)
+                        if score_noise
+                        else None,
+                        speech_activity=detect_speech(audio) if detect_speech else None,
+                    )
+                )
             except (ValueError, wave.Error, EOFError, OSError) as exc:
                 raise ValueError(f"{path}, line {line}: {exc}") from exc
     return records, excluded
