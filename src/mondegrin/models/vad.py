@@ -2,11 +2,10 @@
 
 from pathlib import Path
 
-import soundfile as sf
-from scipy.signal import resample_poly
+import numpy as np
 from silero_vad import get_speech_timestamps, load_silero_vad
 
-from mondegrin.audio import SAMPLE_RATE
+from mondegrin.audio import MONO_16K, SAMPLE_RATE, prepare_audio
 from mondegrin.records import SpeechActivity
 
 
@@ -17,18 +16,11 @@ class SileroVAD:
         self._model = load_silero_vad()
 
     def detect(self, audio: Path) -> SpeechActivity:
-        try:
-            frames, rate = sf.read(audio, dtype="float32", always_2d=True)
-        except (sf.LibsndfileError, OSError) as exc:
-            raise ValueError(f"Cannot read audio: {audio} ({exc})") from exc
-        if not len(frames):
-            raise ValueError(f"Zero-duration recording: {audio}")
+        return self.detect_samples(prepare_audio(audio, [MONO_16K])[MONO_16K])
 
-        mono = frames.mean(axis=1)
-        if rate != SAMPLE_RATE:
-            mono = resample_poly(mono, SAMPLE_RATE, rate)
+    def detect_samples(self, samples: np.ndarray) -> SpeechActivity:
         segments = get_speech_timestamps(
-            mono,
+            samples,
             self._model,
             sampling_rate=SAMPLE_RATE,
             threshold=0.5,
@@ -37,6 +29,6 @@ class SileroVAD:
             speech_pad_ms=0,
         )
         return SpeechActivity(
-            total_samples=len(mono),
+            total_samples=len(samples),
             intervals=[(segment["start"], segment["end"]) for segment in segments],
         )

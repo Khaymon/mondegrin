@@ -5,12 +5,10 @@ from typing import Literal, NamedTuple
 
 import numpy as np
 import onnxruntime as ort
-import soundfile as sf
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from scipy.signal import resample_poly
 
-from mondegrin.audio import SAMPLE_RATE
+from mondegrin.audio import MONO_16K, SAMPLE_RATE, prepare_audio
 
 WINDOW = 144_160
 CUDA_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -77,12 +75,9 @@ class DNSMOS:
             )
 
     def score(self, audio: Path) -> DNSMOSScores:
-        frames, rate = sf.read(audio, dtype="float32", always_2d=True)
-        if not len(frames):
-            raise ValueError(f"Zero-duration recording: {audio}")
-        samples = frames.mean(axis=1)
-        if rate != SAMPLE_RATE:
-            samples = resample_poly(samples, SAMPLE_RATE, rate)
+        return self.score_samples(prepare_audio(audio, [MONO_16K])[MONO_16K])
+
+    def score_samples(self, samples: np.ndarray) -> DNSMOSScores:
         while len(samples) < WINDOW:
             samples = np.tile(samples, 2)
 
