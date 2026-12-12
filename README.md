@@ -3,7 +3,7 @@
 Локальный анализ ошибок ASR. Команда сравнивает WER коротких реплик с остальными и создаёт автономный HTML с аудио и подсветкой ошибок.
 
 ```sh
-uv run mondegrin analyze dataset.jsonl --config analysis.yaml -o report.html
+uv run mondegrin dataset.jsonl --config analysis.yaml -o report.html
 ```
 
 В каждой строке JSONL укажите уникальный путь к WAV (PCM) или MP3 относительно датасета и два текста:
@@ -21,7 +21,7 @@ WER группы — сумма замен, пропусков и вставок
 ## Выбор аспектов
 
 ```sh
-uv run mondegrin analyze dataset.jsonl --config analysis.yaml -o report.html
+uv run mondegrin dataset.jsonl --config analysis.yaml -o report.html
 ```
 
 ```yaml
@@ -66,7 +66,7 @@ aspects:
 Silero VAD устанавливается вместе с Mondegrin. Когда выбранному аспекту нужны интервалы речи, Mondegrin загружает локальную ONNX-модель Silero в режиме sequence. Она обрабатывает кадры одной записи блоками на CPU. В примере `config.yaml` этот аспект уже включён.
 
 ```sh
-uv run mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
+uv run mondegrin data/dataset.jsonl --config config.yaml -o report.html
 ```
 
 ### Фоновый шум
@@ -102,7 +102,7 @@ aspects:
 ```sh
 UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --no-install-package onnxruntime
 uv pip install --python .venv-gpu 'onnxruntime-gpu[cuda,cudnn]>=1.32,<1.33'
-MONDEGRIN_DNSMOS_DEVICE=gpu .venv-gpu/bin/mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
+MONDEGRIN_DNSMOS_DEVICE=gpu .venv-gpu/bin/mondegrin data/dataset.jsonl --config config.yaml -o report.html
 ```
 
 Обычная установка включает ONNX Runtime для CPU. Команды выше создают отдельное окружение, в котором модуль `onnxruntime` предоставляет GPU-сборка.
@@ -144,7 +144,7 @@ class AudioFormat(Aspect):
 
 ```sh
 uv sync --extra names
-uv run --extra names mondegrin analyze dataset.jsonl --config analysis.yaml -o report.html
+uv run --extra names mondegrin dataset.jsonl --config analysis.yaml -o report.html
 ```
 
 Текстовая модель NERTagger обрабатывает каждую пару эталона и предсказания в общем пуле. Она сохраняет все метки spaCy из эталона в `record.annotations.text.tag_mentions`. Чтобы учитывать другие метки английской модели spaCy, задайте, например, `{type: named_entity_presence, tags: [GPE, DATE]}`. Отчёт сравнивает WER записей с упоминаниями выбранных типов и без них. Отдельно показана доля полностью распознанных упоминаний среди найденных упоминаний выбранных типов. Каждое повторение учитывается отдельно. Регистр и пунктуация обрабатываются как при подсчёте WER. Вставка внутри имени, пропуск или замена слова делают упоминание ошибочным. В примерах видны исходное имя и результат проверки.

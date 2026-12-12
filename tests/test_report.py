@@ -70,7 +70,6 @@ class ReportTests(unittest.TestCase):
         return CliRunner().invoke(
             app,
             [
-                "analyze",
                 str(self.data),
                 "--report-path",
                 str(self.out),
