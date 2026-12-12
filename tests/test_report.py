@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import math
 import re
 import sys
 import tempfile
@@ -61,6 +62,15 @@ class ReportTests(unittest.TestCase):
         with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
             main()
         return self.out.read_text()
+
+    def test_lexical_rarity_report(self):
+        self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])
+        self.cfg.write_text("aspects: [{name: lexical_rarity}]")
+        html = self.run_cli("--config", self.cfg)
+        self.assertIn("Lexical rarity", html)
+        self.assertIn("IDF", html)
+        self.assertIn("Q(0.8) = 0.0", html)
+        self.assertIn(f"Q(1) = {math.log(5) / 2}", html)
 
     def test_default_and_yaml_match(self):
         self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.25]}]")
