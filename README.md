@@ -62,7 +62,7 @@ aspects:
     quantiles: [0.8]
 ```
 
-Silero VAD устанавливается вместе с Mondegrin. Модель загружается локально на CPU, когда выбранному аспекту нужны интервалы речи. В примере `config.yaml` этот аспект уже включён.
+Silero VAD устанавливается вместе с Mondegrin. Когда выбранному аспекту нужны интервалы речи, Mondegrin загружает локальную ONNX-модель Silero в режиме sequence. Она обрабатывает кадры одной записи блоками на CPU. В примере `config.yaml` этот аспект уже включён.
 
 ```sh
 uv run mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html

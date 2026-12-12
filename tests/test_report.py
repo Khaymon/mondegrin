@@ -105,7 +105,7 @@ class ReportTests(unittest.TestCase):
                             json.dumps({"aspects": [{"name": name} for name in names]})
                         )
                         html = self.run_cli("--config", self.cfg)
-                        vad.assert_called_once_with()
+                        vad.assert_called_once_with(sequence=True)
                         detect.assert_called_once()
                         if "non_speech_ratio" in names:
                             self.assertIn("Q(0.25) = 0.6", html)
