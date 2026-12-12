@@ -4,9 +4,10 @@ import json
 import sys
 import wave
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from contextlib import nullcontext
 from pathlib import Path
+from random import Random
 
 from tqdm import tqdm
 
@@ -36,7 +37,9 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
     return audio, obj["reference"], obj["prediction"]
 
 
-def prepare_records(path: Path, *, requirements: Collection[Requirement] = ()):
+def prepare_records(
+    path: Path, *, requirements: Collection[Requirement] = ()
+) -> tuple[list[Record], int]:
     """Prepare scored records with requested audio annotations and return the excluded row count."""
     models = build_models(requirements)
     records: list[Record] = []
@@ -94,11 +97,13 @@ def prepare_records(path: Path, *, requirements: Collection[Requirement] = ()):
     return records, excluded
 
 
-def totals(group):
+def totals(group: Collection[Record]) -> tuple[int, int]:
     return sum(r.errors for r in group), sum(r.length for r in group)
 
 
-def bootstrap_rates(group, rng, repetitions):
+def bootstrap_rates(
+    group: Collection[Record], rng: Random, repetitions: int
+) -> Iterator[float]:
     # Sampling multinomial counts of identical (errors, words) pairs is
     # equivalent to resampling complete records with replacement.
     counts = Counter((r.errors, r.length) for r in group)
