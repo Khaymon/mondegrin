@@ -17,12 +17,12 @@ class InferenceTests(unittest.TestCase):
     def test_pool_settings(self):
         with patch.dict(
             os.environ,
-            {"MONDEGRIN_POOL_NUM_JOBS": "3", "MONDEGRIN_POOL_QUEUE_SIZE": "0"},
+            {"MONDEGRIN_POOL_NUM_WORKERS": "3", "MONDEGRIN_POOL_QUEUE_SIZE": "0"},
         ):
             with InferencePool([]) as pool:
-                self.assertEqual(pool.settings.num_jobs, 3)
+                self.assertEqual(pool.settings.num_workers, 3)
                 self.assertEqual(pool.settings.queue_size, 0)
-            for values in ({"num_jobs": 0}, {"queue_size": -1}):
+            for values in ({"num_workers": 0}, {"queue_size": -1}):
                 with self.assertRaises(ValueError):
                     PoolSettings(**values)
 
@@ -54,7 +54,7 @@ class InferenceTests(unittest.TestCase):
 
         with (
             patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
-            InferencePool(models, PoolSettings(num_jobs=2, queue_size=0)) as pool,
+            InferencePool(models, PoolSettings(num_workers=2, queue_size=0)) as pool,
         ):
             pool.submit(Path("1"), 1)
             self.assertTrue(first_on_gpu.wait(5))
@@ -68,12 +68,14 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(list(map(id, seen["cpu"])), list(map(id, seen["gpu"])))
 
     def test_bounded_admission(self):
-        for jobs, queued in [(1, 0), (1, 3), (2, 1)]:
-            with self.subTest(num_jobs=jobs, queue_size=queued):
-                self.check_admission(PoolSettings(num_jobs=jobs, queue_size=queued))
+        for workers, queued in [(1, 0), (1, 3), (2, 1)]:
+            with self.subTest(num_workers=workers, queue_size=queued):
+                self.check_admission(
+                    PoolSettings(num_workers=workers, queue_size=queued)
+                )
 
     def check_admission(self, settings):
-        capacity = settings.num_jobs + settings.queue_size
+        capacity = settings.num_workers + settings.queue_size
         release = Event()
         started = Event()
 
@@ -132,7 +134,7 @@ class InferenceTests(unittest.TestCase):
         ]
         with (
             patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
-            InferencePool(models, PoolSettings(num_jobs=2, queue_size=2)) as pool,
+            InferencePool(models, PoolSettings(num_workers=2, queue_size=2)) as pool,
         ):
             pool.submit(Path("1"), 1)
             self.assertTrue(first_on_gpu.wait(5))

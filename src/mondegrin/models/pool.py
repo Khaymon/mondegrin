@@ -19,7 +19,7 @@ class PoolSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MONDEGRIN_POOL_")
 
     queue_size: NonNegativeInt = 2
-    num_jobs: PositiveInt = 2
+    num_workers: PositiveInt = 2
 
 
 class InferenceError(ValueError):
@@ -43,7 +43,7 @@ class InferencePool(ExitStack):
         self.models = tuple(models)
         self.formats = {model.input_format for model in models}
         self.devices = {model.resource: Lock() for model in models}
-        self.workers = ThreadPoolExecutor(max_workers=self.settings.num_jobs)
+        self.workers = ThreadPoolExecutor(max_workers=self.settings.num_workers)
         self.callback(self.workers.shutdown, wait=True, cancel_futures=True)
         self.pending: dict[Path, Pending] = {}
         self.results: dict[Path, dict[str, object]] = {}
@@ -91,7 +91,7 @@ class InferencePool(ExitStack):
             return
 
         # Reserve a worker or queue slot before allocating this file's samples.
-        capacity = self.settings.num_jobs + self.settings.queue_size
+        capacity = self.settings.num_workers + self.settings.queue_size
         if len(self.pending) == capacity:
             wait(
                 [job.future for job in self.pending.values()],
