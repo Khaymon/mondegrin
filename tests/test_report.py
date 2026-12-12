@@ -87,7 +87,7 @@ class ReportTests(unittest.TestCase):
     def test_name_mention_report(self, load):
         self.write_dataset([("Alice joined AT&T", "Alice joined"), ("hi", "hi")])
         self.cfg.write_text(
-            "aspects: [{type: named_entity_presence}, {type: reference_length}]"
+            "aspects: [{type: named_entity_presence, tags: [PERSON, ORG]}, {type: reference_length}]"
         )
         entities = [
             SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
@@ -119,6 +119,17 @@ class ReportTests(unittest.TestCase):
         self.assertIn("0 / 1 (0.00%)", html)
         self.assertIn("Paris · missed", html)
         self.assertNotIn("Alice · correct", html)
+
+    def test_named_entity_tags_required(self):
+        for config in [
+            "{type: named_entity_presence}",
+            "{type: named_entity_presence, tags: []}",
+        ]:
+            with self.subTest(config=config):
+                self.cfg.write_text(f"aspects: [{config}]")
+                result = self.invoke_cli("--config", self.cfg)
+                self.assertEqual(result.exit_code, 1)
+                self.assertIn("tags", result.output)
 
     def test_lexical_rarity_report(self):
         self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])

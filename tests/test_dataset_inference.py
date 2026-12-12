@@ -135,7 +135,9 @@ class AnalysisInferenceTests(unittest.TestCase):
             [(m.label, m.correct) for m in mentions], [("DATE", True), ("DATE", False)]
         )
         self.assertEqual(
-            NamedEntityPresence().group(records).groups["No detected PERSON, ORG"],
+            NamedEntityPresence(tags=["PERSON", "ORG"])
+            .group(records)
+            .groups["No detected PERSON, ORG"],
             records,
         )
 
