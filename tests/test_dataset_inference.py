@@ -3,13 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import soundfile as sf
 from helpers import FakeModel
 
-from mondegrin import analysis
+from mondegrin import dataset
 from mondegrin.audio import MONO_16K
 from mondegrin.models.base import Resource
 from mondegrin.models.registry import REGISTRY, Requirement
@@ -37,12 +37,35 @@ class AnalysisInferenceTests(unittest.TestCase):
             )
         )
         with patch("mondegrin.models.pool.prepare_audio") as read:
-            records, excluded = analysis.load(self.dataset)
+            records, excluded = dataset.prepare_records(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
         self.assertEqual(
             [(r.line, r.reference, r.errors) for r in records],
             [(2, "one", 0), (4, "two words", 1)],
+        )
+
+    def test_rows_sharing_audio_keep_their_own_transcripts(self):
+        self.dataset.write_text(
+            self.row("one", "one") + "\n" + self.row("two words", "")
+        )
+        predict = Mock(
+            return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
+        )
+        model = FakeModel(
+            MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
+        )
+        with patch.dict(REGISTRY, {Requirement.VAD: lambda: model}):
+            records, _ = dataset.prepare_records(
+                self.dataset, requirements=[Requirement.VAD]
+            )
+        predict.assert_called_once()
+        self.assertEqual(
+            [(r.reference, r.prediction, r.errors) for r in records],
+            [("one", "one", 0), ("two words", "", 2)],
+        )
+        self.assertEqual(
+            [r.annotations.speech_activity.total_samples for r in records], [32, 32]
         )
 
     def test_earliest_failure(self):
@@ -53,7 +76,7 @@ class AnalysisInferenceTests(unittest.TestCase):
     def check_earliest_failure(self, model_fails):
         release = Event()
         self.dataset.write_text("\n" + self.row("one", "") + "\ninvalid")
-        parse = analysis._parse_row
+        parse = dataset._parse_row
 
         def parse_row(raw, directory):
             if raw == "invalid":
@@ -71,10 +94,10 @@ class AnalysisInferenceTests(unittest.TestCase):
         )
         with (
             patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
-            patch.object(analysis, "_parse_row", parse_row),
+            patch.object(dataset, "_parse_row", parse_row),
             self.assertRaises(ValueError) as error,
         ):
-            analysis.load(self.dataset, requirements=[Requirement.VAD])
+            dataset.prepare_records(self.dataset, requirements=[Requirement.VAD])
 
         if model_fails:
             self.assertIn("line 2: model failed", str(error.exception))
@@ -94,4 +117,4 @@ class AnalysisInferenceTests(unittest.TestCase):
             patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
             self.assertRaisesRegex(ValueError, "line 1:"),
         ):
-            analysis.load(self.dataset, requirements=[Requirement.DNSMOS])
+            dataset.prepare_records(self.dataset, requirements=[Requirement.DNSMOS])

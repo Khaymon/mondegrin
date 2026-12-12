@@ -20,6 +20,7 @@ dependencies = [
     "soundfile>=0.13,<1",
     "torch>=2.6",
     "tqdm>=4.70.1",
+    "typer>=0.29.3",
 ]
 
 [dependency-groups]
@@ -37,7 +38,7 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [project.scripts]
-mondegrin = "mondegrin:main"
+mondegrin = "mondegrin:app"
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
@@ -54,10 +55,9 @@ ban-relative-imports = "all"
 
 [tool.vulture]
 paths = ["src", "tests"]
-ignore_decorators = ["@field_validator"]
+ignore_decorators = ["@field_validator", "@app.callback", "@app.command"]
 ignore_names = [
     "cls",                  # Pydantic validator parameter
     "model_config",         # Pydantic model configuration
-    "construct_mapping",    # PyYAML loader hook
     "intra_op_num_threads", # ONNX Runtime session option
 ]

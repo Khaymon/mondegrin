@@ -1,11 +1,12 @@
 from abc import abstractmethod
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
-from mondegrin.analysis import Record, Requirement
 from mondegrin.aspects.base import Partition
 from mondegrin.aspects.quantile import QuantileAspect, Quantiles
+from mondegrin.models.registry import Requirement
+from mondegrin.records import Record
 
 
 class DNSMOSAspect(QuantileAspect):
@@ -38,15 +39,17 @@ class DNSMOSAspect(QuantileAspect):
 
 
 class BackgroundNoise(DNSMOSAspect):
+    type: Literal["background_noise"] = "background_noise"
     title = "Background noise"
     description = "DNSMOS BAK per recording. Lower scores indicate more intrusive background noise."
     metric = "BAK"
 
     def score_for(self, record: Record) -> float | None:
-        return record.background_noise_bak
+        return record.annotations.background_noise_bak
 
 
 class SpeechQuality(DNSMOSAspect):
+    type: Literal["speech_quality"] = "speech_quality"
     title = "Speech quality"
     description = (
         "DNSMOS SIG per recording. Lower scores indicate poorer speech signal quality."
@@ -54,13 +57,14 @@ class SpeechQuality(DNSMOSAspect):
     metric = "SIG"
 
     def score_for(self, record: Record) -> float | None:
-        return record.speech_quality_sig
+        return record.annotations.speech_quality_sig
 
 
 class OverallQuality(DNSMOSAspect):
+    type: Literal["overall_quality"] = "overall_quality"
     title = "Overall quality"
     description = "DNSMOS OVRL per recording. Lower scores indicate poorer overall listening quality."
     metric = "OVRL"
 
     def score_for(self, record: Record) -> float | None:
-        return record.overall_quality_ovrl
+        return record.annotations.overall_quality_ovrl

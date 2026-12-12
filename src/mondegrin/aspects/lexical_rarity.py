@@ -1,5 +1,6 @@
 import math
 from collections import Counter
+from typing import Literal
 
 from pydantic import Field
 
@@ -9,6 +10,7 @@ from mondegrin.records import Record
 
 
 class LexicalRarity(CorpusQuantileAspect):
+    type: Literal["lexical_rarity"] = "lexical_rarity"
     title = "Lexical rarity"
     description = "Mean word IDF in the reference. Higher scores indicate rarer vocabulary in this corpus."
     quantiles: Quantiles = Field(default_factory=lambda: [0.8], min_length=1)

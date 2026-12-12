@@ -1,7 +1,9 @@
 from collections.abc import Iterable
+from typing import Literal
 
-from mondegrin.analysis import Record, Requirement
 from mondegrin.aspects.quantile import QuantileAspect
+from mondegrin.models.registry import Requirement
+from mondegrin.records import Record
 
 
 def non_speech_fraction(
@@ -18,6 +20,7 @@ def non_speech_fraction(
 
 
 class NonSpeechRatio(QuantileAspect):
+    type: Literal["non_speech_ratio"] = "non_speech_ratio"
     title = "Non-speech ratio"
     description = (
         "Fraction of the recording outside detected speech (0 to 1), including audio "
@@ -26,7 +29,7 @@ class NonSpeechRatio(QuantileAspect):
     requirements = [Requirement.VAD]
 
     def measure(self, record: Record) -> float:
-        activity = record.speech_activity
+        activity = record.annotations.speech_activity
         if activity is None:
             raise ValueError(
                 f"Missing VAD annotation for {record.audio} (line {record.line})"

@@ -7,8 +7,8 @@ from typing import Annotated, ClassVar
 
 from pydantic import Field, field_validator
 
-from mondegrin.analysis import Record
 from mondegrin.aspects.base import Aspect, Partition
+from mondegrin.records import Record
 
 Quantiles = list[Annotated[float, Field(gt=0, lt=1)]]
 

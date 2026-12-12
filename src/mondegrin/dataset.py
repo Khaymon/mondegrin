@@ -1,9 +1,8 @@
-"""Dataset loading and corpus-level WER statistics."""
+"""Prepare scored records from a dataset."""
 
 import json
 import sys
 import wave
-from collections import Counter
 from collections.abc import Collection
 from contextlib import nullcontext
 from pathlib import Path
@@ -13,7 +12,7 @@ from tqdm import tqdm
 from mondegrin.alignment import align, words
 from mondegrin.models.pool import InferenceError, InferencePool
 from mondegrin.models.registry import Requirement, build_models
-from mondegrin.records import Record
+from mondegrin.records import AudioAnnotations, Record
 
 
 def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
@@ -36,10 +35,12 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
     return audio, obj["reference"], obj["prediction"]
 
 
-def load(path: Path, *, requirements: Collection[Requirement] = ()):
-    """Prepare records, caching requested audio annotations by path."""
+def prepare_records(
+    path: Path, *, requirements: Collection[Requirement] = ()
+) -> tuple[list[Record], int]:
+    """Prepare scored records with requested audio annotations and return the excluded row count."""
     models = build_models(requirements)
-    pending_rows = []
+    records: list[Record] = []
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
@@ -65,14 +66,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                         excluded += 1
                         continue
                     distance, _ = align(ref, words(prediction))
-                except (ValueError, wave.Error, EOFError, OSError) as exc:
-                    if pool:
-                        pool.finish(before_line=line)
-                    raise ValueError(f"{path}, line {line}: {exc}") from exc
-                if pool:
-                    pool.submit(audio, line)
-                pending_rows.append(
-                    dict(
+                    record = Record(
                         line=line,
                         audio=audio,
                         reference=reference,
@@ -80,40 +74,22 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                         length=len(ref),
                         errors=distance,
                     )
-                )
+                except (ValueError, wave.Error, EOFError, OSError) as exc:
+                    if pool:
+                        pool.finish(before_line=line)
+                    raise ValueError(f"{path}, line {line}: {exc}") from exc
+                if pool:
+                    pool.submit(audio, line)
+                records.append(record)
             annotations = pool.finish() if pool else {}
         except InferenceError as exc:
             raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
-    records = []
-    for row in pending_rows:
-        try:
-            records.append(Record(**row, **annotations.get(row["audio"], {})))
-        except ValueError as exc:
-            raise ValueError(f"{path}, line {row['line']}: {exc}") from exc
+    if annotations:
+        for record in records:
+            try:
+                record.annotations = AudioAnnotations.model_validate(
+                    annotations[record.audio]
+                )
+            except ValueError as exc:
+                raise ValueError(f"{path}, line {record.line}: {exc}") from exc
     return records, excluded
-
-
-def totals(group):
-    return sum(r.errors for r in group), sum(r.length for r in group)
-
-
-def bootstrap_rates(group, rng, repetitions):
-    # Sampling multinomial counts of identical (errors, words) pairs is
-    # equivalent to resampling complete records with replacement.
-    counts = Counter((r.errors, r.length) for r in group)
-    bins = []
-    remaining = len(group)
-    for (errors, length), count in counts.items():
-        bins.append((errors, length, count / remaining))
-        remaining -= count
-    for _ in range(repetitions):
-        draws = len(group)
-        errors = length = 0
-        for e, n, probability in bins:
-            if not draws:
-                break
-            k = draws if probability == 1 else rng.binomialvariate(draws, probability)
-            errors += k * e
-            length += k * n
-            draws -= k
-        yield errors / length

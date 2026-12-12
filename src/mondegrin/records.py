@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import BaseModel, FiniteFloat, NonNegativeInt, PositiveInt
+from pydantic import BaseModel, Field, FiniteFloat, NonNegativeInt, PositiveInt
 
 
 class SpeechActivity(BaseModel):
@@ -17,10 +17,11 @@ class AudioAnnotations(BaseModel):
     speech_activity: SpeechActivity | None = None
 
 
-class Record(AudioAnnotations):
+class Record(BaseModel):
     line: PositiveInt
     audio: Path
     reference: str
     prediction: str
     length: PositiveInt
     errors: NonNegativeInt
+    annotations: AudioAnnotations = Field(default_factory=AudioAnnotations)

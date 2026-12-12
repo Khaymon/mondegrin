@@ -1,11 +1,13 @@
 """Corpus WER and recording-level bootstrap tests on a fixed partition."""
 
-import random
+from collections import Counter
+from collections.abc import Collection, Iterator
+from random import Random
 
 from pydantic import BaseModel
 
-from mondegrin.analysis import Record, bootstrap_rates, totals
 from mondegrin.aspects import Partition
+from mondegrin.records import Record
 
 
 class GroupStats(BaseModel):
@@ -35,8 +37,36 @@ class AspectResult(BaseModel):
     repetitions: int
 
 
+def totals(group: Collection[Record]) -> tuple[int, int]:
+    return sum(r.errors for r in group), sum(r.length for r in group)
+
+
+def bootstrap_rates(
+    group: Collection[Record], rng: Random, repetitions: int
+) -> Iterator[float]:
+    # Sampling multinomial counts of identical (errors, words) pairs is
+    # equivalent to resampling complete records with replacement.
+    counts = Counter((r.errors, r.length) for r in group)
+    bins = []
+    remaining = len(group)
+    for (errors, length), count in counts.items():
+        bins.append((errors, length, count / remaining))
+        remaining -= count
+    for _ in range(repetitions):
+        draws = len(group)
+        errors = length = 0
+        for e, n, probability in bins:
+            if not draws:
+                break
+            k = draws if probability == 1 else rng.binomialvariate(draws, probability)
+            errors += k * e
+            length += k * n
+            draws -= k
+        yield errors / length
+
+
 def bootstrap_interval(records, others, repetitions):
-    rng = random.Random(42)
+    rng = Random(42)
     differences = sorted(
         a - b
         for a, b in zip(
