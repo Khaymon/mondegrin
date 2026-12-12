@@ -1,7 +1,6 @@
 """Local utterance-level audio quality using Microsoft's regular DNSMOS P.835."""
 
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import onnxruntime as ort
@@ -34,7 +33,7 @@ class DNSMOSSettings(BaseSettings):
     )
 
     model_path: Path = Field(validation_alias="MONDEGRIN_DNSMOS_MODEL_PATH")
-    device: Resource | Literal["auto"] = "auto"
+    device: Resource = Resource.AUTO
 
     @field_validator("model_path")
     @classmethod

@@ -10,6 +10,7 @@ from mondegrin.records import AudioAnnotations
 
 
 class Resource(StrEnum):
+    AUTO = "auto"
     CPU = "cpu"
     GPU = "gpu"
 

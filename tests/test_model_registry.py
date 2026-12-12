@@ -40,7 +40,9 @@ class RegistryTests(unittest.TestCase):
                 patch("mondegrin.models.dnsmos.ort.InferenceSession") as session,
             ):
                 session.return_value.get_providers.return_value = providers
-                model = DNSMOS(DNSMOSSettings(model_path=__file__, device="auto"))
+                model = DNSMOS(
+                    DNSMOSSettings(model_path=__file__, device=Resource.AUTO)
+                )
                 self.assertIs(model.resource, resource)
 
     def test_invalid_fields(self):
