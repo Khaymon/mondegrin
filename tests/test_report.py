@@ -14,7 +14,7 @@ from mondegrin import main
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
 from mondegrin.records import SpeechActivity
-from test_aspects import ByLine
+from aspects.test_aspects import ByLine
 
 
 class ReportTests(unittest.TestCase):

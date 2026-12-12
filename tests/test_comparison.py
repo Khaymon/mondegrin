@@ -2,7 +2,7 @@ import unittest
 
 from mondegrin.aspects import Partition, ReferenceLength
 from mondegrin.comparison import compare_partition
-from test_aspects import record
+from aspects.test_aspects import record
 
 
 def compare(*groups):
