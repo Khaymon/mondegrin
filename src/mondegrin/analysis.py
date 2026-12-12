@@ -39,7 +39,7 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
 def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records, caching requested audio annotations by path."""
     models = build_models(requirements)
-    pending_rows = []
+    records: list[Record] = []
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
@@ -65,14 +65,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                         excluded += 1
                         continue
                     distance, _ = align(ref, words(prediction))
-                except (ValueError, wave.Error, EOFError, OSError) as exc:
-                    if pool:
-                        pool.finish(before_line=line)
-                    raise ValueError(f"{path}, line {line}: {exc}") from exc
-                if pool:
-                    pool.submit(audio, line)
-                pending_rows.append(
-                    dict(
+                    record = Record(
                         line=line,
                         audio=audio,
                         reference=reference,
@@ -80,16 +73,24 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                         length=len(ref),
                         errors=distance,
                     )
-                )
+                except (ValueError, wave.Error, EOFError, OSError) as exc:
+                    if pool:
+                        pool.finish(before_line=line)
+                    raise ValueError(f"{path}, line {line}: {exc}") from exc
+                if pool:
+                    pool.submit(audio, line)
+                records.append(record)
             annotations = pool.finish() if pool else {}
         except InferenceError as exc:
             raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
-    records = []
-    for row in pending_rows:
-        try:
-            records.append(Record(**row, **annotations.get(row["audio"], {})))
-        except ValueError as exc:
-            raise ValueError(f"{path}, line {row['line']}: {exc}") from exc
+    if annotations:
+        for index, record in enumerate(records):
+            try:
+                records[index] = Record.model_validate(
+                    record.model_dump() | annotations[record.audio]
+                )
+            except ValueError as exc:
+                raise ValueError(f"{path}, line {record.line}: {exc}") from exc
     return records, excluded
 
 

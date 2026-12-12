@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import soundfile as sf
@@ -44,6 +44,25 @@ class AnalysisInferenceTests(unittest.TestCase):
             [(r.line, r.reference, r.errors) for r in records],
             [(2, "one", 0), (4, "two words", 1)],
         )
+
+    def test_rows_sharing_audio_keep_their_own_transcripts(self):
+        self.dataset.write_text(
+            self.row("one", "one") + "\n" + self.row("two words", "")
+        )
+        predict = Mock(
+            return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
+        )
+        model = FakeModel(
+            MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
+        )
+        with patch.dict(REGISTRY, {Requirement.VAD: lambda: model}):
+            records, _ = analysis.load(self.dataset, requirements=[Requirement.VAD])
+        predict.assert_called_once()
+        self.assertEqual(
+            [(r.reference, r.prediction, r.errors) for r in records],
+            [("one", "one", 0), ("two words", "", 2)],
+        )
+        self.assertEqual([r.speech_activity.total_samples for r in records], [32, 32])
 
     def test_earliest_failure(self):
         for model_fails in (False, True):
