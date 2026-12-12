@@ -3,7 +3,7 @@ import random
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
-from mondegrin.analysis import align, words
+from mondegrin.alignment import align, words
 from mondegrin.comparison import AspectResult
 
 

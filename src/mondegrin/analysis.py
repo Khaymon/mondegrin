@@ -1,8 +1,7 @@
-"""Word alignment and corpus-level WER comparisons."""
+"""Dataset loading and corpus-level WER statistics."""
 
 import json
 import sys
-import unicodedata
 import wave
 from collections import Counter
 from collections.abc import Collection
@@ -12,47 +11,10 @@ from pathlib import Path
 
 from tqdm import tqdm
 
+from mondegrin.alignment import align, words
+from mondegrin.models.dnsmos import DNSMOS
+from mondegrin.models.vad import SileroVAD
 from mondegrin.records import Record
-
-
-def words(text):
-    return "".join(
-        " " if unicodedata.category(c).startswith("P") else c for c in text.casefold()
-    ).split()
-
-
-def align(reference, prediction, *, traceback=False):
-    """Levenshtein distance; retain backpointers only for displayed examples."""
-    previous = list(range(len(prediction) + 1))
-    steps = []
-    for i, ref in enumerate(reference, 1):
-        row = [i]
-        directions = bytearray()
-        for j, hyp in enumerate(prediction, 1):
-            diagonal = previous[j - 1] + (ref != hyp)
-            deletion = previous[j] + 1
-            insertion = row[-1] + 1
-            best = min(diagonal, deletion, insertion)
-            row.append(best)
-            if traceback:
-                directions.append(
-                    0 if best == diagonal else 1 if best == deletion else 2
-                )
-        previous = row
-        if traceback:
-            steps.append(directions)
-    edits = []
-    if traceback:
-        i, j = len(reference), len(prediction)
-        while i or j:
-            direction = 2 if not i else 1 if not j else steps[i - 1][j - 1]
-            ref = reference[i - 1] if direction != 2 else None
-            hyp = prediction[j - 1] if direction != 1 else None
-            edits.append((ref, hyp))
-            i -= direction != 2
-            j -= direction != 1
-        edits.reverse()
-    return previous[-1], edits
 
 
 class Requirement(StrEnum):
@@ -60,14 +22,37 @@ class Requirement(StrEnum):
     VAD = "vad"
 
 
-def load(path: Path, *, requirements: Collection[Requirement] = ()):
-    """Prepare records for grouping, sharing VAD annotations for repeated audio paths."""
-    detect_speech = None
-    if Requirement.VAD in requirements:
-        from mondegrin.models.vad import SileroVAD
+def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
+    obj = json.loads(raw)
+    if (
+        not isinstance(obj, dict)
+        or set(obj) != {"audio", "reference", "prediction"}
+        or not all(isinstance(v, str) for v in obj.values())
+    ):
+        raise ValueError(
+            "expected exactly three string fields: audio, reference, prediction"
+        )
+    audio = directory / obj["audio"]
+    if audio.suffix.lower() not in {".wav", ".mp3"} or not audio.is_file():
+        raise ValueError(f"expected an existing WAV or MP3 file: {audio}")
+    if audio.suffix.lower() == ".wav":
+        with wave.open(str(audio)) as stream:
+            if stream.getcomptype() != "NONE":
+                raise ValueError("expected a PCM WAV file")
+    return audio, obj["reference"], obj["prediction"]
 
-        detect_speech = cache(SileroVAD().detect)
+
+def load(path: Path, *, requirements: Collection[Requirement] = ()):
+    """Prepare records, caching requested audio annotations by path."""
+    detect_speech = None
     score_noise = None
+    for requirement in dict.fromkeys(requirements):
+        match requirement:
+            case Requirement.VAD:
+                detect_speech = cache(SileroVAD().detect)
+            case Requirement.DNSMOS:
+                score_noise = cache(DNSMOS().score)
+
     records = []
     excluded = 0
     with path.open(encoding="utf-8-sig") as source:
@@ -82,37 +67,18 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
             if not raw.strip():
                 continue
             try:
-                obj = json.loads(raw)
-                if (
-                    not isinstance(obj, dict)
-                    or set(obj) != {"audio", "reference", "prediction"}
-                    or not all(isinstance(v, str) for v in obj.values())
-                ):
-                    raise ValueError(
-                        "expected exactly three string fields: audio, reference, prediction"
-                    )
-                audio = path.parent / obj["audio"]
-                if audio.suffix.lower() not in {".wav", ".mp3"} or not audio.is_file():
-                    raise ValueError(f"expected an existing WAV or MP3 file: {audio}")
-                if audio.suffix.lower() == ".wav":
-                    with wave.open(str(audio)) as stream:
-                        if stream.getcomptype() != "NONE":
-                            raise ValueError("expected a PCM WAV file")
-                ref = words(obj["reference"])
+                audio, reference, prediction = _parse_row(raw, path.parent)
+                ref = words(reference)
                 if not ref:
                     excluded += 1
                     continue
-                distance, _ = align(ref, words(obj["prediction"]))
-                if Requirement.DNSMOS in requirements and score_noise is None:
-                    from mondegrin.models.dnsmos import DNSMOS
-
-                    score_noise = cache(DNSMOS().score)
+                distance, _ = align(ref, words(prediction))
                 records.append(
                     Record(
                         line=line,
                         audio=audio,
-                        reference=obj["reference"],
-                        prediction=obj["prediction"],
+                        reference=reference,
+                        prediction=prediction,
                         length=len(ref),
                         errors=distance,
                         background_noise_bak=score_noise(audio)

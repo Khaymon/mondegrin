@@ -73,7 +73,7 @@ class DNSMOS:
         if device == "cuda" and CUDA_PROVIDER_NAME not in self.session.get_providers():
             raise ValueError(
                 "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
-                "the cuda extra in a separate environment (see README)."
+                "ONNX Runtime GPU in a separate environment (see README)."
             )
 
     def score(self, audio: Path) -> float:
