@@ -5,7 +5,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from mondegrin.analysis import Record, Requirement, load
+from mondegrin.analysis import Record, Requirement, prepare_records
 from mondegrin.aspects.non_speech_ratio import NonSpeechRatio, non_speech_fraction
 from mondegrin.config import load_aspects
 from mondegrin.records import SpeechActivity
@@ -58,10 +58,10 @@ class NonSpeechRatioTests(unittest.TestCase):
                 json.dumps(dict(audio=audio.name, reference="one", prediction=""))
             )
             with self.assertRaisesRegex(ValueError, r"line 1: .*empty.wav"):
-                load(dataset, requirements=[Requirement.VAD])
+                prepare_records(dataset, requirements=[Requirement.VAD])
             with sf.SoundFile(audio, "w", 16000, 1):
                 pass
             with self.assertRaisesRegex(
                 ValueError, r"line 1: Zero-duration recording: .*empty.wav"
             ):
-                load(dataset, requirements=[Requirement.VAD])
+                prepare_records(dataset, requirements=[Requirement.VAD])

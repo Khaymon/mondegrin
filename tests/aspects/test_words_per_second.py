@@ -4,7 +4,7 @@ import unittest
 import wave
 from pathlib import Path
 
-from mondegrin.analysis import load
+from mondegrin.analysis import prepare_records
 from mondegrin.aspects import WordsPerSecond
 
 
@@ -26,7 +26,7 @@ class WordsPerSecondTests(unittest.TestCase):
                 json.dumps(dict(audio=f, reference=r, prediction=p)) for f, r, p in rows
             )
         )
-        return load(path)[0]
+        return prepare_records(path)[0]
 
     def test_reference_count_divided_by_full_clip_duration(self):
         self.write_clip("long.wav", 10 * 8000)

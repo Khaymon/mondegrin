@@ -37,7 +37,7 @@ class AnalysisInferenceTests(unittest.TestCase):
             )
         )
         with patch("mondegrin.models.pool.prepare_audio") as read:
-            records, excluded = analysis.load(self.dataset)
+            records, excluded = analysis.prepare_records(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
         self.assertEqual(
@@ -56,7 +56,9 @@ class AnalysisInferenceTests(unittest.TestCase):
             MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
         )
         with patch.dict(REGISTRY, {Requirement.VAD: lambda: model}):
-            records, _ = analysis.load(self.dataset, requirements=[Requirement.VAD])
+            records, _ = analysis.prepare_records(
+                self.dataset, requirements=[Requirement.VAD]
+            )
         predict.assert_called_once()
         self.assertEqual(
             [(r.reference, r.prediction, r.errors) for r in records],
@@ -93,7 +95,7 @@ class AnalysisInferenceTests(unittest.TestCase):
             patch.object(analysis, "_parse_row", parse_row),
             self.assertRaises(ValueError) as error,
         ):
-            analysis.load(self.dataset, requirements=[Requirement.VAD])
+            analysis.prepare_records(self.dataset, requirements=[Requirement.VAD])
 
         if model_fails:
             self.assertIn("line 2: model failed", str(error.exception))
@@ -113,4 +115,4 @@ class AnalysisInferenceTests(unittest.TestCase):
             patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
             self.assertRaisesRegex(ValueError, "line 1:"),
         ):
-            analysis.load(self.dataset, requirements=[Requirement.DNSMOS])
+            analysis.prepare_records(self.dataset, requirements=[Requirement.DNSMOS])

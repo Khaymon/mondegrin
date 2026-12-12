@@ -36,8 +36,8 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
     return audio, obj["reference"], obj["prediction"]
 
 
-def load(path: Path, *, requirements: Collection[Requirement] = ()):
-    """Prepare records, caching requested audio annotations by path."""
+def prepare_records(path: Path, *, requirements: Collection[Requirement] = ()):
+    """Prepare scored records with requested audio annotations and return the excluded row count."""
     models = build_models(requirements)
     records: list[Record] = []
     excluded = 0

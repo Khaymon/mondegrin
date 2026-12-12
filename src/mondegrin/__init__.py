@@ -4,7 +4,7 @@ from tempfile import NamedTemporaryFile
 
 from dotenv import load_dotenv
 
-from mondegrin.analysis import load
+from mondegrin.analysis import prepare_records
 from mondegrin.aspects import ReferenceLength
 from mondegrin.comparison import compare_partition
 from mondegrin.config import load_aspects
@@ -54,7 +54,7 @@ def main():
         requirements = {
             requirement for aspect in aspects for requirement in aspect.requirements
         }
-        records, excluded = load(args.dataset, requirements=requirements)
+        records, excluded = prepare_records(args.dataset, requirements=requirements)
         results = []
         for aspect in aspects:
             partition = aspect.group(records)
