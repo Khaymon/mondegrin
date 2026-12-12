@@ -42,7 +42,7 @@ class InferencePool(ExitStack):
         self.settings = settings or PoolSettings()
         self.models = tuple(models)
         self.formats = {model.input_format for model in models}
-        self.devices = {model.resource: Lock() for model in models}
+        self._model_locks = {id(model): Lock() for model in self.models}
         self.workers = ThreadPoolExecutor(max_workers=self.settings.num_workers)
         self.callback(self.workers.shutdown, wait=True, cancel_futures=True)
         self.pending: dict[Path, Pending] = {}
@@ -55,7 +55,7 @@ class InferencePool(ExitStack):
     ) -> dict[str, object]:
         fields = {}
         for model in self.models:
-            with self.devices[model.resource]:
+            with self._model_locks[id(model)]:
                 with self.lock:
                     if self.failure is not None and line > self.failure.line:
                         return {}

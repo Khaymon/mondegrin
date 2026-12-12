@@ -26,27 +26,27 @@ class InferenceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     PoolSettings(**values)
 
-    def test_overlap_shared_audio_and_deduplication(self):
+    def test_models_on_same_cpu_overlap_and_share_audio(self):
         barrier = Barrier(2, timeout=5)
-        first_on_gpu = Event()
-        seen = {"cpu": [], "gpu": []}
+        second_model_started = Event()
+        seen = {"first": [], "second": []}
 
-        def cpu(samples):
-            seen["cpu"].append(samples)
+        def first(samples):
+            seen["first"].append(samples)
             if int(samples[0]) == 2:
                 barrier.wait()
             return {}
 
-        def gpu(samples):
-            seen["gpu"].append(samples)
+        def second(samples):
+            seen["second"].append(samples)
             if int(samples[0]) == 1:
-                first_on_gpu.set()
+                second_model_started.set()
                 barrier.wait()
             return {}
 
         models = [
-            FakeModel(MONO_16K, "cpu", frozenset(), cpu),
-            FakeModel(MONO_16K, "gpu", frozenset(), gpu),
+            FakeModel(MONO_16K, "cpu", frozenset(), first),
+            FakeModel(MONO_16K, "cpu", frozenset(), second),
         ]
 
         def prepare(path, formats):
@@ -57,15 +57,15 @@ class InferenceTests(unittest.TestCase):
             InferencePool(models, PoolSettings(num_workers=2, queue_size=0)) as pool,
         ):
             pool.submit(Path("1"), 1)
-            self.assertTrue(first_on_gpu.wait(5))
+            self.assertTrue(second_model_started.wait(5))
             pool.submit(Path("1"), 2)
             pool.submit(Path("2"), 3)
             pool.finish()
             pool.submit(Path("1"), 4)
             self.assertEqual(pool.finish(), {Path("1"): {}, Path("2"): {}})
         self.assertEqual(read.call_count, 2)
-        self.assertEqual(len(seen["gpu"]), 2)
-        self.assertEqual(list(map(id, seen["cpu"])), list(map(id, seen["gpu"])))
+        self.assertEqual(len(seen["second"]), 2)
+        self.assertEqual(list(map(id, seen["first"])), list(map(id, seen["second"])))
 
     def test_bounded_admission(self):
         for workers, queued in [(1, 0), (1, 3), (2, 1)]:
@@ -152,7 +152,7 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(cpu_lines, [1, 2])
         self.assertEqual(gpu_lines, [1])
 
-    def test_single_resource_serializes_and_releases_audio(self):
+    def test_same_model_serializes_and_releases_audio(self):
         refs, calls = [], []
         active = Lock()
 
