@@ -26,6 +26,8 @@ def score_mentions(
     ref_columns = [i for i, (ref, _) in enumerate(edits) if ref is not None]
     mentions = []
     for start, end in spans:
+        if end <= start:
+            continue
         first = bisect_right(ends, start)
         stop = bisect_left(starts, end)
         if first >= stop:

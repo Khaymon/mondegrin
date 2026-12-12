@@ -29,3 +29,6 @@ class MentionScoreTests(unittest.TestCase):
     def test_casefold_expansion_preserves_offsets(self):
         mentions = score_mentions("Maße: Straße", "masse STRASSE", [(6, 12)])
         self.assertTrue(mentions[0].correct)
+
+    def test_empty_span_inside_word_is_ignored(self):
+        self.assertEqual(score_mentions("Alice", "Alice", [(2, 2)]), [])
