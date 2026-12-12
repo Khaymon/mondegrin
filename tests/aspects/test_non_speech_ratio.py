@@ -46,9 +46,13 @@ class NonSpeechRatioTests(unittest.TestCase):
         aspect = NonSpeechRatio()
         with self.assertRaisesRegex(ValueError, "Missing VAD annotation"):
             aspect.measure(record)
-        record.speech_activity = SpeechActivity(total_samples=10, intervals=[(5, 9)])
+        record.annotations.speech_activity = SpeechActivity(
+            total_samples=10, intervals=[(5, 9)]
+        )
         self.assertEqual(aspect.measure(record), 0.6)
-        record.speech_activity = SpeechActivity(total_samples=10, intervals=[])
+        record.annotations.speech_activity = SpeechActivity(
+            total_samples=10, intervals=[]
+        )
         self.assertEqual(aspect.measure(record), 1.0)
 
     def test_empty_and_unreadable_audio_identify_record(self):

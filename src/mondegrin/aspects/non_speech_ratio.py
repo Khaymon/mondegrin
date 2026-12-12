@@ -29,7 +29,7 @@ class NonSpeechRatio(QuantileAspect):
     requirements = [Requirement.VAD]
 
     def measure(self, record: Record) -> float:
-        activity = record.speech_activity
+        activity = record.annotations.speech_activity
         if activity is None:
             raise ValueError(
                 f"Missing VAD annotation for {record.audio} (line {record.line})"

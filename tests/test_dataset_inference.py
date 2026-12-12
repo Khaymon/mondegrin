@@ -64,7 +64,9 @@ class AnalysisInferenceTests(unittest.TestCase):
             [(r.reference, r.prediction, r.errors) for r in records],
             [("one", "one", 0), ("two words", "", 2)],
         )
-        self.assertEqual([r.speech_activity.total_samples for r in records], [32, 32])
+        self.assertEqual(
+            [r.annotations.speech_activity.total_samples for r in records], [32, 32]
+        )
 
     def test_earliest_failure(self):
         for model_fails in (False, True):

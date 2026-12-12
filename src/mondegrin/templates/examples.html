@@ -2,7 +2,7 @@
   <article>
     <div class="clip">
       <div><h3>{{ item.record.audio.name }}</h3><small>Line {{ item.record.line }}</small>
-        {% for label, score in [("BAK", item.record.background_noise_bak), ("SIG", item.record.speech_quality_sig), ("OVRL", item.record.overall_quality_ovrl)] if score is not none %}
+        {% for label, score in [("BAK", item.record.annotations.background_noise_bak), ("SIG", item.record.annotations.speech_quality_sig), ("OVRL", item.record.annotations.overall_quality_ovrl)] if score is not none %}
           · {{ label }} {{ "%.2f"|format(score) }}
         {% endfor %}
       </div>

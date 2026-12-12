@@ -12,7 +12,7 @@ from tqdm import tqdm
 from mondegrin.alignment import align, words
 from mondegrin.models.pool import InferenceError, InferencePool
 from mondegrin.models.registry import Requirement, build_models
-from mondegrin.records import Record
+from mondegrin.records import AudioAnnotations, Record
 
 
 def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
@@ -85,10 +85,10 @@ def prepare_records(
         except InferenceError as exc:
             raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
     if annotations:
-        for index, record in enumerate(records):
+        for record in records:
             try:
-                records[index] = Record.model_validate(
-                    record.model_dump() | annotations[record.audio]
+                record.annotations = AudioAnnotations.model_validate(
+                    annotations[record.audio]
                 )
             except ValueError as exc:
                 raise ValueError(f"{path}, line {record.line}: {exc}") from exc
