@@ -1,7 +1,11 @@
 {% for item in examples(group.records) %}
   <article>
     <div class="clip">
-      <div><h3>{{ item.record.audio.name }}</h3><small>Line {{ item.record.line }}</small>{% if item.record.background_noise_bak is not none %} · BAK {{ "%.2f"|format(item.record.background_noise_bak) }}{% endif %}</div>
+      <div><h3>{{ item.record.audio.name }}</h3><small>Line {{ item.record.line }}</small>
+        {% for label, score in [("BAK", item.record.background_noise_bak), ("SIG", item.record.speech_quality_sig), ("OVRL", item.record.overall_quality_ovrl)] if score is not none %}
+          · {{ label }} {{ "%.2f"|format(score) }}
+        {% endfor %}
+      </div>
       <audio controls preload="none" aria-label="Recording {{ item.record.audio.name }}" src="{{ item.audio_url }}"></audio>
     </div>
     <div class="scroll"><table class="alignment" aria-label="Word alignment">

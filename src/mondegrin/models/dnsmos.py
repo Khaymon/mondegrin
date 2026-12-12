@@ -1,7 +1,7 @@
-"""Local utterance-level background quality using Microsoft's regular DNSMOS P.835."""
+"""Local utterance-level audio quality using Microsoft's regular DNSMOS P.835."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import numpy as np
 import onnxruntime as ort
@@ -29,10 +29,10 @@ def _hop_count(sample_count: int) -> int:
     return int(sample_count // SAMPLE_RATE - 9.01) + 1
 
 
-def _calibrate_bak(raw: float) -> float:
-    # Microsoft's dnsmos_local.py uses this polynomial to map each window's
-    # raw BAK output to the P.835 listener rating scale for the regular model.
-    return (-0.13166888 * raw + 1.60915514) * raw - 0.39604546
+class DNSMOSScores(NamedTuple):
+    sig: float
+    bak: float
+    ovrl: float
 
 
 class DNSMOSSettings(BaseSettings):
@@ -76,7 +76,7 @@ class DNSMOS:
                 "ONNX Runtime GPU in a separate environment (see README)."
             )
 
-    def score(self, audio: Path) -> float:
+    def score(self, audio: Path) -> DNSMOSScores:
         frames, rate = sf.read(audio, dtype="float32", always_2d=True)
         if not len(frames):
             raise ValueError(f"Zero-duration recording: {audio}")
@@ -87,11 +87,19 @@ class DNSMOS:
             samples = np.tile(samples, 2)
 
         hops = _hop_count(len(samples))
-        return sum(self._score_window(samples, hop) for hop in range(hops)) / hops
+        windows = [self._score_window(samples, hop) for hop in range(hops)]
+        return DNSMOSScores(
+            *(sum(values) / hops for values in zip(*windows, strict=True))
+        )
 
-    def _score_window(self, samples: np.ndarray, hop: int) -> float:
+    def _score_window(self, samples: np.ndarray, hop: int) -> DNSMOSScores:
         start = hop * SAMPLE_RATE
         window = samples[start : start + WINDOW]
         prediction = self.session.run(None, {"input_1": window[None, :]})
-        raw = float(prediction[0][0, 1])
-        return _calibrate_bak(raw)
+        sig, bak, ovrl = map(float, prediction[0][0])
+        # Microsoft's regular P.835 calibration applies to each window before averaging.
+        return DNSMOSScores(
+            sig=(-0.08397278 * sig + 1.22083953) * sig + 0.0052439,
+            bak=(-0.13166888 * bak + 1.60915514) * bak - 0.39604546,
+            ovrl=(-0.06766283 * ovrl + 1.11546468) * ovrl + 0.04602535,
+        )

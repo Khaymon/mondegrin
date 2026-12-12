@@ -45,13 +45,13 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
 def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records, caching requested audio annotations by path."""
     detect_speech = None
-    score_noise = None
+    score_quality = None
     for requirement in dict.fromkeys(requirements):
         match requirement:
             case Requirement.VAD:
                 detect_speech = cache(SileroVAD().detect)
             case Requirement.DNSMOS:
-                score_noise = cache(DNSMOS().score)
+                score_quality = cache(DNSMOS().score)
 
     records = []
     excluded = 0
@@ -73,6 +73,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     excluded += 1
                     continue
                 distance, _ = align(ref, words(prediction))
+                quality = score_quality(audio) if score_quality else None
                 records.append(
                     Record(
                         line=line,
@@ -81,9 +82,9 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                         prediction=prediction,
                         length=len(ref),
                         errors=distance,
-                        background_noise_bak=score_noise(audio)
-                        if score_noise
-                        else None,
+                        background_noise_bak=quality.bak if quality else None,
+                        speech_quality_sig=quality.sig if quality else None,
+                        overall_quality_ovrl=quality.ovrl if quality else None,
                         speech_activity=detect_speech(audio) if detect_speech else None,
                     )
                 )
