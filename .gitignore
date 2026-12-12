@@ -7,7 +7,7 @@ dist/
 
 # Virtual environments
 .venv/
-.venv-cuda/
+.venv-*/
 
 # Local datasets and generated reports
 /data/

@@ -5,7 +5,12 @@ from helpers import FakeModel
 
 from mondegrin.audio import MONO_16K
 from mondegrin.models.base import Resource
-from mondegrin.models.dnsmos import DNSMOS, DNSMOSSettings
+from mondegrin.models.dnsmos import (
+    CPU_PROVIDER_NAME,
+    DNSMOS,
+    GPU_PROVIDER_NAME,
+    DNSMOSSettings,
+)
 from mondegrin.models.registry import REGISTRY, Requirement, build_models
 
 
@@ -22,8 +27,8 @@ class RegistryTests(unittest.TestCase):
 
     def test_dnsmos_uses_active_provider(self):
         for providers, resource in [
-            (["CPUExecutionProvider"], Resource.CPU),
-            (["CUDAExecutionProvider", "CPUExecutionProvider"], Resource.GPU),
+            ([CPU_PROVIDER_NAME], Resource.CPU),
+            ([GPU_PROVIDER_NAME, CPU_PROVIDER_NAME], Resource.GPU),
         ]:
             with (
                 self.subTest(providers=providers),

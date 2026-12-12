@@ -12,10 +12,10 @@ from mondegrin.audio import MONO_16K
 from mondegrin.models.base import AudioModel, Resource
 
 WINDOW = 144_160
-CUDA_PROVIDER_NAME = "CUDAExecutionProvider"
+GPU_PROVIDER_NAME = "CUDAExecutionProvider"
 CPU_PROVIDER_NAME = "CPUExecutionProvider"
-CUDA_PROVIDER = (
-    CUDA_PROVIDER_NAME,
+GPU_PROVIDER = (
+    GPU_PROVIDER_NAME,
     {
         "cudnn_conv_algo_search": "HEURISTIC",
         "use_tf32": "0",
@@ -34,7 +34,7 @@ class DNSMOSSettings(BaseSettings):
     )
 
     model_path: Path = Field(validation_alias="MONDEGRIN_DNSMOS_MODEL_PATH")
-    device: Literal["auto", "cpu", "cuda"] = "auto"
+    device: Resource | Literal["auto"] = "auto"
 
     @field_validator("model_path")
     @classmethod
@@ -62,20 +62,23 @@ class DNSMOS(AudioModel):
         options.intra_op_num_threads = 1
         device = settings.device
         providers = [CPU_PROVIDER_NAME]
-        if device != "cpu" and CUDA_PROVIDER_NAME in ort.get_available_providers():
+        if (
+            device != Resource.CPU
+            and GPU_PROVIDER_NAME in ort.get_available_providers()
+        ):
             ort.preload_dlls(directory="")
-            providers.insert(0, CUDA_PROVIDER)
+            providers.insert(0, GPU_PROVIDER)
         self.session = ort.InferenceSession(
             str(settings.model_path), options, providers=providers
         )
         self.resource = (
             Resource.GPU
-            if CUDA_PROVIDER_NAME in self.session.get_providers()
+            if GPU_PROVIDER_NAME in self.session.get_providers()
             else Resource.CPU
         )
-        if device == "cuda" and self.resource != Resource.GPU:
+        if device == Resource.GPU and self.resource != Resource.GPU:
             raise ValueError(
-                "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
+                "DNSMOS GPU is unavailable. Check the NVIDIA driver and install "
                 "ONNX Runtime GPU in a separate environment (see README)."
             )
 

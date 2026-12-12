@@ -99,14 +99,14 @@ aspects:
 Для GPU с драйвером, совместимым с CUDA 13, запустите анализ из корня проекта:
 
 ```sh
-UV_PROJECT_ENVIRONMENT=.venv-cuda uv sync --locked --no-install-package onnxruntime
-uv pip install --python .venv-cuda 'onnxruntime-gpu[cuda,cudnn]>=1.32,<1.33'
-MONDEGRIN_DNSMOS_DEVICE=cuda .venv-cuda/bin/mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
+UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --no-install-package onnxruntime
+uv pip install --python .venv-gpu 'onnxruntime-gpu[cuda,cudnn]>=1.32,<1.33'
+MONDEGRIN_DNSMOS_DEVICE=gpu .venv-gpu/bin/mondegrin analyze data/dataset.jsonl --config config.yaml -o report.html
 ```
 
 Обычная установка включает ONNX Runtime для CPU. Команды выше создают отдельное окружение, в котором модуль `onnxruntime` предоставляет GPU-сборка.
 
-По умолчанию DNSMOS выбирает доступный провайдер автоматически. Значение `cuda` требует успешной инициализации CUDA, а `cpu` явно выбирает CPU. Переменную можно указать в `.env`. Silero VAD и статистические сравнения выполняются на CPU.
+По умолчанию DNSMOS выбирает доступный провайдер автоматически. Значение `gpu` требует успешной инициализации GPU-провайдера, а `cpu` явно выбирает CPU. Переменную можно указать в `.env`. Silero VAD и статистические сравнения выполняются на CPU.
 
 В `.env` можно задать два ограничения пула. `MONDEGRIN_POOL_NUM_WORKERS` задаёт число исполнителей (по умолчанию 2, минимум 1). Каждый исполнитель обрабатывает один файл и последовательно вызывает выбранные модели. Пул вызывает каждый экземпляр модели последовательно. Разные модели могут параллельно обрабатывать разные файлы даже на одном устройстве. `MONDEGRIN_POOL_QUEUE_SIZE` задаёт число дополнительных файлов в очереди (по умолчанию 2). Значение 0 отключает запас. Пул проверяет наличие места до декодирования, поэтому при настройках по умолчанию в работе и очереди суммарно до четырёх уникальных файлов. Эти две настройки заменили `MONDEGRIN_POOL_MAX_PENDING`.
 

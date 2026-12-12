@@ -28,11 +28,11 @@ class BackgroundNoiseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MONDEGRIN_DNSMOS_MODEL_PATH"):
             DNSMOS()
 
-    def test_requested_cuda_must_be_active(self):
+    def test_requested_gpu_must_be_active(self):
         with (
             patch.dict(
                 os.environ,
-                MONDEGRIN_DNSMOS_DEVICE="CUDA",
+                MONDEGRIN_DNSMOS_DEVICE="GPU",
                 MONDEGRIN_DNSMOS_MODEL_PATH=__file__,
             ),
             patch(
@@ -40,7 +40,7 @@ class BackgroundNoiseTests(unittest.TestCase):
                 return_value=[CPU_PROVIDER_NAME],
             ),
             patch("mondegrin.models.dnsmos.ort.InferenceSession") as session,
-            self.assertRaisesRegex(ValueError, "CUDA is unavailable"),
+            self.assertRaisesRegex(ValueError, "GPU is unavailable"),
         ):
             session.return_value.get_providers.return_value = [CPU_PROVIDER_NAME]
             DNSMOS()
