@@ -5,21 +5,15 @@ import sys
 import wave
 from collections import Counter
 from collections.abc import Collection
-from enum import StrEnum
-from functools import cache
+from contextlib import nullcontext
 from pathlib import Path
 
 from tqdm import tqdm
 
 from mondegrin.alignment import align, words
-from mondegrin.models.dnsmos import DNSMOS
-from mondegrin.models.vad import SileroVAD
+from mondegrin.models.pool import InferenceError, InferencePool
+from mondegrin.models.registry import Requirement, build_models
 from mondegrin.records import Record
-
-
-class Requirement(StrEnum):
-    DNSMOS = "dnsmos"
-    VAD = "vad"
 
 
 def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
@@ -44,18 +38,13 @@ def _parse_row(raw: str, directory: Path) -> tuple[Path, str, str]:
 
 def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records, caching requested audio annotations by path."""
-    detect_speech = None
-    score_quality = None
-    for requirement in dict.fromkeys(requirements):
-        match requirement:
-            case Requirement.VAD:
-                detect_speech = cache(SileroVAD().detect)
-            case Requirement.DNSMOS:
-                score_quality = cache(DNSMOS().score)
-
-    records = []
+    models = build_models(requirements)
+    pending_rows = []
     excluded = 0
-    with path.open(encoding="utf-8-sig") as source:
+    with (
+        path.open(encoding="utf-8-sig") as source,
+        InferencePool(models) if models else nullcontext() as pool,
+    ):
         total = None
         if sys.stderr.isatty() and source.seekable():
             total = sum(1 for _ in source)
@@ -64,32 +53,50 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
             source, total=total, desc="Analyzing dataset", unit="line", disable=None
         )
         for line, raw in enumerate(rows, 1):
-            if not raw.strip():
-                continue
             try:
+                if pool:
+                    pool.check_failure()
+                if not raw.strip():
+                    continue
                 audio, reference, prediction = _parse_row(raw, path.parent)
                 ref = words(reference)
                 if not ref:
                     excluded += 1
                     continue
                 distance, _ = align(ref, words(prediction))
-                quality = score_quality(audio) if score_quality else None
-                records.append(
-                    Record(
+                if pool:
+                    pool.submit(audio, line)
+                pending_rows.append(
+                    dict(
                         line=line,
                         audio=audio,
                         reference=reference,
                         prediction=prediction,
                         length=len(ref),
                         errors=distance,
-                        background_noise_bak=quality.bak if quality else None,
-                        speech_quality_sig=quality.sig if quality else None,
-                        overall_quality_ovrl=quality.ovrl if quality else None,
-                        speech_activity=detect_speech(audio) if detect_speech else None,
                     )
                 )
+            except InferenceError as exc:
+                raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
             except (ValueError, wave.Error, EOFError, OSError) as exc:
+                if pool:
+                    try:
+                        pool.finish(before_line=line)
+                    except InferenceError as earlier:
+                        raise ValueError(
+                            f"{path}, line {earlier.line}: {earlier}"
+                        ) from earlier
                 raise ValueError(f"{path}, line {line}: {exc}") from exc
+        try:
+            annotations = pool.finish() if pool else {}
+        except InferenceError as exc:
+            raise ValueError(f"{path}, line {exc.line}: {exc}") from exc
+    records = []
+    for row in pending_rows:
+        try:
+            records.append(Record(**row, **annotations.get(row["audio"], {})))
+        except ValueError as exc:
+            raise ValueError(f"{path}, line {row['line']}: {exc}") from exc
     return records, excluded
 
 

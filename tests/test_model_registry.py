@@ -1,0 +1,57 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from helpers import FakeModel
+
+from mondegrin.audio import MONO_16K
+from mondegrin.models.dnsmos import DNSMOS, DNSMOSSettings
+from mondegrin.models.registry import REGISTRY, Requirement, build_models
+
+
+class RegistryTests(unittest.TestCase):
+    def test_build_only_requested(self):
+        vad = FakeModel(MONO_16K, "cpu", frozenset({"speech_activity"}), Mock())
+        factory = Mock(return_value=vad)
+        with patch.dict(
+            REGISTRY, {Requirement.VAD: factory, Requirement.DNSMOS: Mock()}
+        ):
+            self.assertEqual(build_models([Requirement.VAD] * 2), [vad])
+            factory.assert_called_once_with()
+            REGISTRY[Requirement.DNSMOS].assert_not_called()
+
+    def test_dnsmos_uses_active_provider(self):
+        for providers, resource in [
+            (["CPUExecutionProvider"], "cpu"),
+            (["CUDAExecutionProvider", "CPUExecutionProvider"], "gpu"),
+        ]:
+            with (
+                self.subTest(providers=providers),
+                patch(
+                    "mondegrin.models.dnsmos.ort.get_available_providers",
+                    return_value=providers,
+                ),
+                patch("mondegrin.models.dnsmos.ort.preload_dlls"),
+                patch("mondegrin.models.dnsmos.ort.InferenceSession") as session,
+            ):
+                session.return_value.get_providers.return_value = providers
+                model = DNSMOS(DNSMOSSettings(model_path=__file__, device="auto"))
+                self.assertEqual(model.resource, resource)
+
+    def test_invalid_fields(self):
+        for fields in ({"audio"}, {"unknown"}, {"speech_activity"}):
+            with (
+                self.subTest(fields=fields),
+                patch.dict(
+                    REGISTRY,
+                    {
+                        Requirement.VAD: lambda: FakeModel(
+                            MONO_16K, "cpu", frozenset({"speech_activity"}), Mock()
+                        ),
+                        Requirement.DNSMOS: lambda fields=fields: FakeModel(
+                            MONO_16K, "gpu", frozenset(fields), Mock()
+                        ),
+                    },
+                ),
+                self.assertRaises(ValueError),
+            ):
+                build_models(list(Requirement))

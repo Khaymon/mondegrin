@@ -7,6 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
+from mondegrin.audio import MONO_16K, prepare_audio
 from mondegrin.models.dnsmos import CPU_PROVIDER_NAME, DNSMOS, DNSMOSSettings
 
 
@@ -65,6 +66,25 @@ class BackgroundNoiseTests(unittest.TestCase):
         np.testing.assert_allclose(
             scores, (2.02705906, 3.11473116, 1.93864056), atol=1e-7
         )
+
+    def test_invalid_sample_shapes_are_rejected_before_padding(self):
+        scorer = object.__new__(DNSMOS)
+        with patch("mondegrin.models.dnsmos.np.tile", side_effect=AssertionError):
+            for samples in (np.empty(0), np.empty((400, 1))):
+                with self.subTest(shape=samples.shape), self.assertRaises(ValueError):
+                    scorer.score_samples(samples)
+
+    def test_padding_preserves_shared_short_audio(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp, "short.wav")
+            sf.write(path, np.full((800, 2), 0.25), 8000)
+            samples = prepare_audio(path, [MONO_16K])[MONO_16K]
+        scorer = object.__new__(DNSMOS)
+        snapshot = samples.copy()
+        with patch.object(scorer, "_score_window", return_value=(1, 2, 3)):
+            scorer.score_samples(samples)
+        self.assertEqual(samples.shape, (1600,))
+        np.testing.assert_array_equal(samples, snapshot)
 
     def test_short_stereo_and_empty_audio(self):
         scorer = self.real_scorer()

@@ -1,7 +1,11 @@
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from mondegrin.analysis import Record
 from mondegrin.aspects import Aspect, Partition
+from mondegrin.audio import AudioFormat
+from mondegrin.models.base import AudioModel
 
 
 def record(line, length, errors=0):
@@ -25,3 +29,14 @@ class ByLine(Aspect):
                 f"Group {i}": [r for r in records if r.line % 3 == i] for i in range(3)
             },
         )
+
+
+@dataclass
+class FakeModel(AudioModel):
+    input_format: AudioFormat
+    resource: str
+    fields: frozenset[str]
+    predict: Callable
+
+    def annotate(self, samples):
+        return self.predict(samples)

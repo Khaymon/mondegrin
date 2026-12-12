@@ -1,0 +1,81 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from threading import Event
+from unittest.mock import patch
+
+import numpy as np
+import soundfile as sf
+from helpers import FakeModel
+
+from mondegrin import analysis
+from mondegrin.audio import MONO_16K
+from mondegrin.models.registry import REGISTRY, Requirement
+
+
+class AnalysisInferenceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dataset = Path(tmp.name, "records.jsonl")
+        sf.write(self.dataset.with_name("clip.wav"), np.zeros(32), 16000)
+
+    def row(self, ref, hyp):
+        return json.dumps(dict(audio="clip.wav", reference=ref, prediction=hyp))
+
+    def test_records_preserve_input(self):
+        self.dataset.write_text(
+            "\n".join(
+                [
+                    "",
+                    self.row("one", "one"),
+                    self.row("", ""),
+                    self.row("two words", "two"),
+                ]
+            )
+        )
+        with patch("mondegrin.models.pool.prepare_audio") as read:
+            records, excluded = analysis.load(self.dataset)
+            read.assert_not_called()
+        self.assertEqual(excluded, 1)
+        self.assertEqual(
+            [(r.line, r.reference, r.errors) for r in records],
+            [(2, "one", 0), (4, "two words", 1)],
+        )
+
+    def test_earliest_failure(self):
+        release = Event()
+        self.dataset.write_text("\n" + self.row("one", "") + "\ninvalid")
+        parse = analysis._parse_row
+
+        def parse_row(raw, directory):
+            if raw == "invalid":
+                release.set()
+            return parse(raw, directory)
+
+        def fail(samples):
+            self.assertTrue(release.wait(5))
+            raise ValueError("model failed")
+
+        model = FakeModel(MONO_16K, "cpu", frozenset({"speech_activity"}), fail)
+        with (
+            patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
+            patch.object(analysis, "_parse_row", parse_row),
+            self.assertRaisesRegex(ValueError, "line 2: model failed"),
+        ):
+            analysis.load(self.dataset, requirements=[Requirement.VAD])
+
+    def test_invalid_score_precedes_later_parse_error(self):
+        self.dataset.write_text(self.row("one", "") + "\ninvalid")
+        model = FakeModel(
+            MONO_16K,
+            "cpu",
+            frozenset({"speech_quality_sig"}),
+            lambda samples: {"speech_quality_sig": float("nan")},
+        )
+        with (
+            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
+            self.assertRaisesRegex(ValueError, "line 1:"),
+        ):
+            analysis.load(self.dataset, requirements=[Requirement.DNSMOS])

@@ -5,12 +5,11 @@ from typing import Literal, NamedTuple
 
 import numpy as np
 import onnxruntime as ort
-import soundfile as sf
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from scipy.signal import resample_poly
 
-from mondegrin.audio import SAMPLE_RATE
+from mondegrin.audio import MONO_16K, prepare_audio
+from mondegrin.models.base import AudioModel
 
 WINDOW = 144_160
 CUDA_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -26,7 +25,7 @@ CUDA_PROVIDER = (
 
 def _hop_count(sample_count: int) -> int:
     # Match dnsmos_local.py, including its rounding before the hop count.
-    return int(sample_count // SAMPLE_RATE - 9.01) + 1
+    return int(sample_count // MONO_16K.rate - 9.01) + 1
 
 
 class DNSMOSScores(NamedTuple):
@@ -57,7 +56,12 @@ class DNSMOSSettings(BaseSettings):
         return value.lower() if isinstance(value, str) else value
 
 
-class DNSMOS:
+class DNSMOS(AudioModel):
+    input_format = MONO_16K
+    fields = frozenset(
+        {"speech_quality_sig", "background_noise_bak", "overall_quality_ovrl"}
+    )
+
     def __init__(self, settings: DNSMOSSettings | None = None):
         settings = settings or DNSMOSSettings()
         options = ort.SessionOptions()
@@ -70,19 +74,29 @@ class DNSMOS:
         self.session = ort.InferenceSession(
             str(settings.model_path), options, providers=providers
         )
-        if device == "cuda" and CUDA_PROVIDER_NAME not in self.session.get_providers():
+        self.resource = (
+            "gpu" if CUDA_PROVIDER_NAME in self.session.get_providers() else "cpu"
+        )
+        if device == "cuda" and self.resource != "gpu":
             raise ValueError(
                 "DNSMOS CUDA is unavailable. Check the NVIDIA driver and install "
                 "ONNX Runtime GPU in a separate environment (see README)."
             )
 
+    def annotate(self, samples: np.ndarray) -> dict[str, object]:
+        scores = self.score_samples(samples)
+        return dict(
+            speech_quality_sig=scores.sig,
+            background_noise_bak=scores.bak,
+            overall_quality_ovrl=scores.ovrl,
+        )
+
     def score(self, audio: Path) -> DNSMOSScores:
-        frames, rate = sf.read(audio, dtype="float32", always_2d=True)
-        if not len(frames):
-            raise ValueError(f"Zero-duration recording: {audio}")
-        samples = frames.mean(axis=1)
-        if rate != SAMPLE_RATE:
-            samples = resample_poly(samples, SAMPLE_RATE, rate)
+        return self.score_samples(prepare_audio(audio, [MONO_16K])[MONO_16K])
+
+    def score_samples(self, samples: np.ndarray) -> DNSMOSScores:
+        if samples.ndim != 1 or not samples.size:
+            raise ValueError("Expected nonempty mono audio samples")
         while len(samples) < WINDOW:
             samples = np.tile(samples, 2)
 
@@ -93,7 +107,7 @@ class DNSMOS:
         )
 
     def _score_window(self, samples: np.ndarray, hop: int) -> DNSMOSScores:
-        start = hop * SAMPLE_RATE
+        start = hop * MONO_16K.rate
         window = samples[start : start + WINDOW]
         prediction = self.session.run(None, {"input_1": window[None, :]})
         sig, bak, ovrl = map(float, prediction[0][0])
