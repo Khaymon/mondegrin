@@ -1,6 +1,6 @@
 import unittest
 
-from mondegrin.models.ner_tagger import score_mentions
+from mondegrin.models.ner_tagger import NERTagger, score_mentions
 
 
 class MentionScoreTests(unittest.TestCase):
@@ -19,14 +19,10 @@ class MentionScoreTests(unittest.TestCase):
                 [(m.text, m.correct) for m in mentions], [("Acme—Labs", correct)]
             )
 
-    def test_missing_model_has_setup_hint(self):
-        from unittest.mock import patch
-
-        from mondegrin.models.ner_tagger import load_tagger
-
-        with patch.dict("sys.modules", {"en_core_web_sm": None}):
-            with self.assertRaisesRegex(ValueError, "uv sync --extra names"):
-                load_tagger()
+    def test_default_install_tags_english_names(self):
+        text = "Barack Obama visited London."
+        mentions = NERTagger().annotate(text, text)["tag_mentions"]
+        self.assertIn(("Barack Obama", "PERSON"), [(m.text, m.label) for m in mentions])
 
     def test_casefold_expansion_preserves_offsets(self):
         mentions = score_mentions("Maße: Straße", "masse STRASSE", [(6, 12, "ORG")])

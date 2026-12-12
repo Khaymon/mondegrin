@@ -558,6 +558,7 @@ name = "mondegrin"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "en-core-web-sm" },
     { name = "jinja2" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -568,16 +569,11 @@ dependencies = [
     { name = "scipy" },
     { name = "silero-vad" },
     { name = "soundfile" },
+    { name = "spacy" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "tqdm" },
     { name = "typer" },
-]
-
-[package.optional-dependencies]
-names = [
-    { name = "en-core-web-sm" },
-    { name = "spacy" },
 ]
 
 [package.dev-dependencies]
@@ -588,7 +584,7 @@ lint = [
 
 [package.metadata]
 requires-dist = [
-    { name = "en-core-web-sm", marker = "extra == 'names'", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
+    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "onnxruntime", specifier = ">=1.32.0" },
@@ -599,13 +595,12 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.15" },
     { name = "silero-vad", specifier = ">=6.3,<7" },
     { name = "soundfile", specifier = ">=0.13,<1" },
-    { name = "spacy", marker = "extra == 'names'", specifier = "==3.8.21" },
+    { name = "spacy", specifier = "==3.8.21" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.6" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu" },
     { name = "tqdm", specifier = ">=4.70.1" },
     { name = "typer", specifier = ">=0.29.3" },
 ]
-provides-extras = ["names"]
 
 [package.metadata.requires-dev]
 lint = [
