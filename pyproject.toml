@@ -20,6 +20,7 @@ dependencies = [
     "soundfile>=0.13,<1",
     "torch>=2.6",
     "tqdm>=4.70.1",
+    "typer>=0.29.3",
 ]
 
 [dependency-groups]
@@ -54,7 +55,7 @@ ban-relative-imports = "all"
 
 [tool.vulture]
 paths = ["src", "tests"]
-ignore_decorators = ["@field_validator"]
+ignore_decorators = ["@field_validator", "@app.callback", "@app.command"]
 ignore_names = [
     "cls",                  # Pydantic validator parameter
     "model_config",         # Pydantic model configuration
