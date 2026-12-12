@@ -1,6 +1,6 @@
 import unittest
 
-from aspects.test_aspects import record
+from helpers import record
 
 from mondegrin.aspects import Partition, ReferenceLength
 from mondegrin.comparison import compare_partition
