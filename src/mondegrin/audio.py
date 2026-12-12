@@ -20,7 +20,9 @@ class AudioFormat:
 MONO_16K = AudioFormat(SAMPLE_RATE, True)
 
 
-def prepare_audio(path: Path, formats: Collection[AudioFormat]) -> dict[AudioFormat, np.ndarray]:
+def prepare_audio(
+    path: Path, formats: Collection[AudioFormat]
+) -> dict[AudioFormat, np.ndarray]:
     try:
         frames, rate = sf.read(path, dtype="float32", always_2d=True)
     except (sf.LibsndfileError, OSError) as exc:

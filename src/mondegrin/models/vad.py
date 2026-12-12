@@ -20,7 +20,7 @@ class SileroVAD:
 
     def detect_samples(self, samples: np.ndarray) -> SpeechActivity:
         segments = get_speech_timestamps(
-            samples,
+            samples.copy(),  # Silero converts this buffer to a writable Torch tensor.
             self._model,
             sampling_rate=SAMPLE_RATE,
             threshold=0.5,

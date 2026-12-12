@@ -26,7 +26,7 @@ class RegistryTests(unittest.TestCase):
                         Requirement.VAD: lambda: Adapter(
                             MONO_16K, "cpu", frozenset({"speech_activity"}), Mock()
                         ),
-                        Requirement.DNSMOS: lambda: Adapter(
+                        Requirement.DNSMOS: lambda fields=fields: Adapter(
                             MONO_16K, "gpu", frozenset(fields), Mock()
                         ),
                     },
