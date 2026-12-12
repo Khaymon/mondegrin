@@ -1,8 +1,7 @@
 from pathlib import Path
-from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from yaml.constructor import ConstructorError
 
 from mondegrin.aspects import ASPECTS, Aspect
@@ -36,28 +35,38 @@ class ConfigLoader(yaml.SafeLoader):
 
 class AnalysisConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    aspects: list[dict[str, Any]] = Field(min_length=1)
+    min_group_size: int = Field(default=10, ge=2, strict=True)
+    aspects: list[Aspect] = Field(min_length=1)
 
-
-def load_aspects(path: Path) -> list[Aspect]:
-    location = str(path)
-    try:
-        with path.open(encoding="utf-8-sig") as source:
-            config = AnalysisConfig.model_validate(
-                yaml.load(source, Loader=ConfigLoader)
-            )
+    @field_validator("aspects", mode="before")
+    @classmethod
+    def resolve_aspects(cls, entries: object) -> list[Aspect]:
+        if not isinstance(entries, list):
+            raise ValueError("expected a list of aspects")
         selected = []
         seen = set()
-        for index, entry in enumerate(config.aspects):
-            location = f"{path}: aspects[{index}]"
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                raise ValueError(f"aspects[{index}]: expected a mapping")
             name = entry.get("name")
             if not isinstance(name, str) or name not in ASPECTS:
-                raise ValueError(f"{location}.name: unknown aspect {name!r}")
+                raise ValueError(f"aspects[{index}].name: unknown aspect {name!r}")
             if name in seen:
-                raise ValueError(f"{location}.name: aspect {name!r} is listed twice")
+                raise ValueError(
+                    f"aspects[{index}].name: aspect {name!r} is listed twice"
+                )
             seen.add(name)
             params = {k: v for k, v in entry.items() if k != "name"}
-            selected.append(ASPECTS[name].model_validate(params))
+            try:
+                selected.append(ASPECTS[name].model_validate(params))
+            except ValidationError as exc:
+                raise ValueError(f"aspects[{index}]: {exc}") from exc
         return selected
+
+
+def load_config(path: Path) -> AnalysisConfig:
+    try:
+        with path.open(encoding="utf-8-sig") as source:
+            return AnalysisConfig.model_validate(yaml.load(source, Loader=ConfigLoader))
     except (ValidationError, yaml.YAMLError) as exc:
-        raise ValueError(f"{location}: {exc}") from exc
+        raise ValueError(f"{path}: {exc}") from exc

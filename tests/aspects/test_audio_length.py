@@ -5,7 +5,7 @@ from pathlib import Path
 import soundfile as sf
 
 from mondegrin.analysis import Record
-from mondegrin.config import load_aspects
+from mondegrin.config import load_config
 
 
 class AudioLengthTests(unittest.TestCase):
@@ -16,7 +16,7 @@ class AudioLengthTests(unittest.TestCase):
             config.write_text(
                 "aspects: [{name: audio_length, quantiles: [0.25, 0.75]}]"
             )
-            (aspect,) = load_aspects(config)
+            (aspect,) = load_config(config).aspects
             records = []
             clips = [
                 ("mp3", 16000, 2),

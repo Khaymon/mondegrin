@@ -195,9 +195,11 @@ class ReportTests(unittest.TestCase):
             hyp = "" if i <= 8 or i % 3 == 0 else ref
             rows.append((ref, hyp))
         self.write_dataset(rows)
-        self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
+        self.cfg.write_text(
+            "min_group_size: 2\naspects: [{name: by_line}, {name: reference_length}]"
+        )
         with patch.dict(ASPECTS, by_line=ByLine):
-            html = self.run_cli("--min-group-size", "2")
+            html = self.run_cli()
         summary = html.split("</ol>", 1)[0]
         self.assertIn("42 errors / 60 reference words", summary)
         self.assertIn("32 of 42 errors", summary)
@@ -218,12 +220,13 @@ class ReportTests(unittest.TestCase):
             for _ in range(12)
         ]
         self.write_dataset(rows)
-        self.cfg.write_text(
-            "aspects: [{name: reference_length, quantiles: [0.2, 0.6]}]"
-        )
-        for minimum in ("10", "50"):
+        for minimum in (10, 50):
             with self.subTest(minimum=minimum):
-                html = self.run_cli("--min-group-size", minimum)
+                self.cfg.write_text(
+                    f"min_group_size: {minimum}\naspects: [{{name: reference_length, quantiles: [0.2, 0.6]}}]"
+                )
+                html = self.run_cli()
+                self.assertIn(f"Each side needs at least {minimum} recordings", html)
                 panel_ids = re.findall(r'<a id="tab-1-group-\d+" href="#([^"]+)"', html)
                 self.assertEqual(len(set(panel_ids)), 3)
                 for panel_id in panel_ids:

@@ -7,7 +7,7 @@ import soundfile as sf
 
 from mondegrin.analysis import Record, Requirement, prepare_records
 from mondegrin.aspects.non_speech_ratio import NonSpeechRatio, non_speech_fraction
-from mondegrin.config import load_aspects
+from mondegrin.config import load_config
 from mondegrin.records import SpeechActivity
 
 
@@ -19,7 +19,7 @@ class ConfigTests(unittest.TestCase):
         self.path.write_text("aspects: [{name: non_speech_ratio, quantiles: [0.8]}]")
 
     def test_select_aspect_and_quantile(self):
-        (aspect,) = load_aspects(self.path)
+        (aspect,) = load_config(self.path).aspects
         self.assertIsInstance(aspect, NonSpeechRatio)
         self.assertEqual(aspect.quantiles, [0.8])
 

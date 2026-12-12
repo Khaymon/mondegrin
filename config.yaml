@@ -1,3 +1,4 @@
+min_group_size: 10
 aspects:
   - name: reference_length
     quantiles: [0.2]

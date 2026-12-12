@@ -6,7 +6,7 @@ from unittest.mock import patch
 from helpers import ByLine, record
 
 from mondegrin.aspects import ASPECTS, Partition, ReferenceLength
-from mondegrin.config import load_aspects
+from mondegrin.config import load_config
 
 
 class AspectTests(unittest.TestCase):
@@ -47,12 +47,16 @@ class AspectTests(unittest.TestCase):
             path.write_text(
                 "aspects:\n  - name: by_line\n  - name: reference_length\n    quantiles: [0.6]"
             )
-            custom, length = load_aspects(path)
+            custom, length = load_config(path).aspects
             self.assertIsInstance(custom, ByLine)
             self.assertEqual(length.quantiles, [0.6])
 
     def test_invalid_yaml(self):
         entries = [
+            (
+                "min_group_size: 1\naspects: [{name: reference_length}]",
+                "min_group_size",
+            ),
             ("aspects: []", "aspects"),
             ("aspects: [", "config.yaml"),
             ("other: 1\naspects: [{name: reference_length}]", "other"),
@@ -71,7 +75,7 @@ class AspectTests(unittest.TestCase):
                 with self.subTest(body=body):
                     path.write_text(body)
                     with self.assertRaisesRegex(ValueError, hint):
-                        load_aspects(path)
+                        load_config(path)
 
     def test_yaml_errors_include_source_line(self):
         for body, line in [
@@ -86,7 +90,7 @@ class AspectTests(unittest.TestCase):
                 path = Path(d) / "config.yaml"
                 path.write_text(body)
                 with self.assertRaises(ValueError) as error:
-                    load_aspects(path)
+                    load_config(path)
                 self.assertIn(str(path), str(error.exception))
                 self.assertIn(f"line {line}", str(error.exception))
 
