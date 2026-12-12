@@ -199,6 +199,26 @@ class ReportTests(unittest.TestCase):
                 self.assertIn(f"{metric} {score:.2f}", html)
         self.assertIn("12 errors / 54 reference words", html)
 
+    def test_overlapping_speech_report(self):
+        from mondegrin.models.overlap import OverlapDetector
+
+        model = object.__new__(OverlapDetector)
+        with (
+            patch.dict(REGISTRY, {Requirement.OVERLAP: lambda: model}),
+            patch.object(model, "annotate") as annotate,
+        ):
+            self.run_cli()
+            annotate.assert_not_called()
+            self.cfg.write_text(
+                "aspects: [{type: overlapping_speech_ratio, quantiles: [0.5]}]"
+            )
+            annotate.side_effect = [
+                {"overlapping_speech_ratio": i % 2} for i in range(36)
+            ]
+            html = self.run_cli()
+        self.assertIn("Overlapping speech ratio", html)
+        self.assertIn("Q(0.5) = 0.0", html)
+
     def test_multiple_quantiles_via_yaml(self):
         self.cfg.write_text(
             "aspects: [{type: reference_length, quantiles: [0.2, 0.8]}]"

@@ -11,7 +11,9 @@ class DetectorTests(unittest.TestCase):
         detector = object.__new__(OverlapDetector)
         detector.session = Mock()
         detector.session.run.return_value = [np.eye(7)[classes][None]]
-        return detector.run(np.zeros(length, dtype=np.float32))["overlapping_speech_ratio"]
+        return detector.run(np.zeros(length, dtype=np.float32))[
+            "overlapping_speech_ratio"
+        ]
 
     def test_padding_and_window_boundaries(self):
         for label in range(7):

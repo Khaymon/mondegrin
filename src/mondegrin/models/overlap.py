@@ -24,7 +24,9 @@ class OverlapDetector(AudioModel):
     def __init__(self):
         setting = environ.get("MONDEGRIN_OVERLAP_MODEL_PATH")
         if not setting or not Path(setting).expanduser().is_file():
-            raise ValueError("Set MONDEGRIN_OVERLAP_MODEL_PATH to the local segmentation ONNX file")
+            raise ValueError(
+                "Set MONDEGRIN_OVERLAP_MODEL_PATH to the local segmentation ONNX file"
+            )
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(
@@ -39,8 +41,8 @@ class OverlapDetector(AudioModel):
         for start in range(0, len(samples), WINDOW):
             chunk = samples[start : start + WINDOW]
             waveform = np.zeros((1, 1, WINDOW), dtype=np.float32)
-            waveform[0, 0, :len(chunk)] = chunk
-            logits, = self.session.run(["logits"], {"input_values": waveform})
+            waveform[0, 0, : len(chunk)] = chunk
+            (logits,) = self.session.run(["logits"], {"input_values": waveform})
             if logits.shape != (1, FRAME_COUNT, 7) or not np.isfinite(logits).all():
                 raise ValueError("Unexpected pyannote segmentation scores")
             pairs = logits[0].argmax(axis=1) >= 4

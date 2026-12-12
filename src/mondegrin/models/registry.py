@@ -6,12 +6,14 @@ from enum import StrEnum
 from mondegrin.models.base import AudioModel, TextModel
 from mondegrin.models.dnsmos import DNSMOS
 from mondegrin.models.ner_tagger import NERTagger
+from mondegrin.models.overlap import OverlapDetector
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import AudioAnnotations, TextAnnotations
 
 
 class Requirement(StrEnum):
     DNSMOS = "dnsmos"
+    OVERLAP = "overlap"
     NER_TAGGER = "ner_tagger"
     VAD = "vad"
 
@@ -20,6 +22,7 @@ REGISTRY: dict[Requirement, Callable[[], AudioModel | TextModel]] = {
     Requirement.NER_TAGGER: NERTagger,
     Requirement.VAD: SileroVAD,
     Requirement.DNSMOS: DNSMOS,
+    Requirement.OVERLAP: OverlapDetector,
 }
 
 
