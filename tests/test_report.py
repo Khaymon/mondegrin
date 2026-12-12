@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from helpers import ByLine
 from pydantic import Field
+from rich.text import Text
 from typer.testing import CliRunner
 
 from mondegrin import app
@@ -161,7 +162,7 @@ class ReportTests(unittest.TestCase):
         self.cfg.write_text("aspects: [{type: typo}]")
         missing = self.invoke_cli()
         self.assertEqual(missing.exit_code, 2)
-        self.assertIn("--config", missing.output)
+        self.assertIn("--config", Text.from_ansi(missing.output).plain)
         invalid = self.invoke_cli("--config", self.cfg)
         self.assertEqual(invalid.exit_code, 1)
         self.assertIn("typo", invalid.output)
