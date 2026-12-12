@@ -1,5 +1,9 @@
 """Recording aspects available to the analysis CLI."""
 
+from typing import Annotated
+
+from pydantic import Field
+
 from mondegrin.aspects.audio_length import AudioLength
 from mondegrin.aspects.background_noise import (
     BackgroundNoise,
@@ -12,19 +16,20 @@ from mondegrin.aspects.non_speech_ratio import NonSpeechRatio
 from mondegrin.aspects.reference_length import ReferenceLength
 from mondegrin.aspects.words_per_second import WordsPerSecond
 
-ASPECTS: dict[str, type[Aspect]] = {
-    "lexical_rarity": LexicalRarity,
-    "speech_quality": SpeechQuality,
-    "overall_quality": OverallQuality,
-    "background_noise": BackgroundNoise,
-    "reference_length": ReferenceLength,
-    "audio_length": AudioLength,
-    "words_per_second": WordsPerSecond,
-    "non_speech_ratio": NonSpeechRatio,
-}
+ConfiguredAspect = Annotated[
+    AudioLength
+    | BackgroundNoise
+    | LexicalRarity
+    | NonSpeechRatio
+    | OverallQuality
+    | ReferenceLength
+    | SpeechQuality
+    | WordsPerSecond,
+    Field(discriminator="type"),
+]
 
 __all__ = [
-    "ASPECTS",
+    "ConfiguredAspect",
     "Aspect",
     "AudioLength",
     "BackgroundNoise",

@@ -16,7 +16,7 @@ class ConfigTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name, "config.yaml")
-        self.path.write_text("aspects: [{name: non_speech_ratio, quantiles: [0.8]}]")
+        self.path.write_text("aspects: [{type: non_speech_ratio, quantiles: [0.8]}]")
 
     def test_select_aspect_and_quantile(self):
         (aspect,) = load_config(self.path).aspects

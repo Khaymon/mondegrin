@@ -14,7 +14,7 @@ class AudioLengthTests(unittest.TestCase):
             root = Path(tmp)
             config = root / "analysis.yaml"
             config.write_text(
-                "aspects: [{name: audio_length, quantiles: [0.25, 0.75]}]"
+                "aspects: [{type: audio_length, quantiles: [0.25, 0.75]}]"
             )
             (aspect,) = load_config(config).aspects
             records = []

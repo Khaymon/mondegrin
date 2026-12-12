@@ -1,14 +1,14 @@
 min_group_size: 10
 aspects:
-  - name: reference_length
+  - type: reference_length
     quantiles: [0.2]
-  - name: audio_length
+  - type: audio_length
     quantiles: [0.2]
-  - name: words_per_second
+  - type: words_per_second
     quantiles: [0.2, 0.8]
-  - name: non_speech_ratio
+  - type: non_speech_ratio
     quantiles: [0.8]
-  - name: background_noise
-  - name: speech_quality
-  - name: overall_quality
-  - name: lexical_rarity
+  - type: background_noise
+  - type: speech_quality
+  - type: overall_quality
+  - type: lexical_rarity

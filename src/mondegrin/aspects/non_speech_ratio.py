@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from typing import Literal
 
 from mondegrin.analysis import Record, Requirement
 from mondegrin.aspects.quantile import QuantileAspect
@@ -18,6 +19,7 @@ def non_speech_fraction(
 
 
 class NonSpeechRatio(QuantileAspect):
+    type: Literal["non_speech_ratio"] = "non_speech_ratio"
     title = "Non-speech ratio"
     description = (
         "Fraction of the recording outside detected speech (0 to 1), including audio "

@@ -1,18 +1,16 @@
 from pathlib import Path
-from typing import Annotated
 
 import yaml
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    ValidateAs,
     ValidationError,
     field_validator,
 )
 from yaml.constructor import ConstructorError
 
-from mondegrin.aspects import ASPECTS, Aspect
+from mondegrin.aspects import ConfiguredAspect
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -41,19 +39,6 @@ class ConfigLoader(yaml.SafeLoader):
         return result
 
 
-class AspectEntry(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    name: str
-
-    def build(self) -> Aspect:
-        if self.name not in ASPECTS:
-            raise ValueError(f"unknown aspect {self.name!r}")
-        return ASPECTS[self.name].model_validate(self.model_extra)
-
-
-ConfiguredAspect = Annotated[Aspect, ValidateAs(AspectEntry, AspectEntry.build)]
-
-
 class AnalysisConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     min_group_size: int = Field(default=10, ge=2, strict=True)
@@ -61,8 +46,8 @@ class AnalysisConfig(BaseModel):
 
     @field_validator("aspects")
     @classmethod
-    def unique_aspects(cls, aspects: list[Aspect]) -> list[Aspect]:
-        if len({type(aspect) for aspect in aspects}) != len(aspects):
+    def unique_aspects(cls, aspects: list[ConfiguredAspect]) -> list[ConfiguredAspect]:
+        if len({aspect.type for aspect in aspects}) != len(aspects):
             raise ValueError("each aspect may be listed only once")
         return aspects
 

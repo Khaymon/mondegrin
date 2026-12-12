@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
@@ -38,6 +38,7 @@ class DNSMOSAspect(QuantileAspect):
 
 
 class BackgroundNoise(DNSMOSAspect):
+    type: Literal["background_noise"] = "background_noise"
     title = "Background noise"
     description = "DNSMOS BAK per recording. Lower scores indicate more intrusive background noise."
     metric = "BAK"
@@ -47,6 +48,7 @@ class BackgroundNoise(DNSMOSAspect):
 
 
 class SpeechQuality(DNSMOSAspect):
+    type: Literal["speech_quality"] = "speech_quality"
     title = "Speech quality"
     description = (
         "DNSMOS SIG per recording. Lower scores indicate poorer speech signal quality."
@@ -58,6 +60,7 @@ class SpeechQuality(DNSMOSAspect):
 
 
 class OverallQuality(DNSMOSAspect):
+    type: Literal["overall_quality"] = "overall_quality"
     title = "Overall quality"
     description = "DNSMOS OVRL per recording. Lower scores indicate poorer overall listening quality."
     metric = "OVRL"

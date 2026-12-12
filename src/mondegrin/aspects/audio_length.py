@@ -1,4 +1,5 @@
 from fractions import Fraction
+from typing import Literal
 
 import soundfile as sf
 
@@ -17,6 +18,7 @@ def duration_seconds(record: Record) -> Fraction:
 
 
 class AudioLength(QuantileAspect):
+    type: Literal["audio_length"] = "audio_length"
     title = "Audio length"
     description = "Audio duration is measured in seconds."
 

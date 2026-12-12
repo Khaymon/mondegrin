@@ -1,11 +1,10 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-from helpers import ByLine, record
+from helpers import record
 
-from mondegrin.aspects import ASPECTS, Partition, ReferenceLength
+from mondegrin.aspects import AudioLength, Partition, ReferenceLength
 from mondegrin.config import load_config
 
 
@@ -41,32 +40,32 @@ class AspectTests(unittest.TestCase):
         groups = ReferenceLength(quantiles=[0.14]).group(rows).groups
         self.assertEqual([len(g) for g in groups.values()], [14, 86])
 
-    def test_yaml_registry_order(self):
-        with tempfile.TemporaryDirectory() as d, patch.dict(ASPECTS, by_line=ByLine):
+    def test_yaml_aspect_types_and_order(self):
+        with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "config.yaml"
             path.write_text(
-                "aspects:\n  - name: by_line\n  - name: reference_length\n    quantiles: [0.6]"
+                "aspects:\n  - type: audio_length\n  - type: reference_length\n    quantiles: [0.6]"
             )
-            custom, length = load_config(path).aspects
-            self.assertIsInstance(custom, ByLine)
+            audio, length = load_config(path).aspects
+            self.assertIsInstance(audio, AudioLength)
             self.assertEqual(length.quantiles, [0.6])
 
     def test_invalid_yaml(self):
         entries = [
             (
-                "min_group_size: 1\naspects: [{name: reference_length}]",
+                "min_group_size: 1\naspects: [{type: reference_length}]",
                 "min_group_size",
             ),
             ("aspects: []", "aspects"),
             ("aspects: [", "config.yaml"),
-            ("other: 1\naspects: [{name: reference_length}]", "other"),
-            ("aspects: [{name: missing}]", "missing"),
+            ("other: 1\naspects: [{type: reference_length}]", "other"),
+            ("aspects: [{type: missing}]", "missing"),
             (
-                "aspects: [{name: reference_length}, {name: reference_length}]",
+                "aspects: [{type: reference_length}, {type: reference_length}]",
                 "aspects",
             ),
-            ("aspects: [{name: reference_length, quantiles: [2]}]", "quantile"),
-            ("aspects: [{name: reference_length, quantlie: 0.3}]", "quantlie"),
+            ("aspects: [{type: reference_length, quantiles: [2]}]", "quantile"),
+            ("aspects: [{type: reference_length, quantlie: 0.3}]", "quantlie"),
             ("aspects: [!!python/tuple []]", "config.yaml"),
         ]
         with tempfile.TemporaryDirectory() as d:
@@ -79,12 +78,12 @@ class AspectTests(unittest.TestCase):
 
     def test_yaml_errors_include_source_line(self):
         for body, line in [
-            ("aspects: [{name: reference_length}]\naspects: [{name: other}]", 2),
+            ("aspects: [{type: reference_length}]\naspects: [{type: other}]", 2),
             (
-                "aspects:\n  - name: reference_length\n    quantiles: [0.3]\n    quantiles: [0.7]",
+                "aspects:\n  - type: reference_length\n    quantiles: [0.3]\n    quantiles: [0.7]",
                 4,
             ),
-            ("aspects:\n  - name: reference_length\n    quantiles: [2026-02-31]", 3),
+            ("aspects:\n  - type: reference_length\n    quantiles: [2026-02-31]", 3),
         ]:
             with self.subTest(body=body), tempfile.TemporaryDirectory() as d:
                 path = Path(d) / "config.yaml"

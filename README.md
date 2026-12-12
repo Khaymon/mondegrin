@@ -27,11 +27,11 @@ uv run mondegrin analyze dataset.jsonl --config analysis.yaml -o report.html
 ```yaml
 min_group_size: 10
 aspects:
-  - name: reference_length
+  - type: reference_length
     quantiles: [0.25, 0.5, 0.75]
-  - name: audio_length
+  - type: audio_length
     quantiles: [0.25, 0.5, 0.75]
-  - name: words_per_second
+  - type: words_per_second
     quantiles: [0.2, 0.8]
 ```
 
@@ -45,7 +45,7 @@ aspects:
 
 ```yaml
 aspects:
-  - name: lexical_rarity
+  - type: lexical_rarity
     quantiles: [0.8]
 ```
 
@@ -59,7 +59,7 @@ aspects:
 
 ```yaml
 aspects:
-  - name: non_speech_ratio
+  - type: non_speech_ratio
     quantiles: [0.8]
 ```
 
@@ -79,7 +79,7 @@ CLI загружает `.env` из текущего каталога. Для з�
 MONDEGRIN_DNSMOS_MODEL_PATH=models/sig_bak_ovr.onnx
 ```
 
-Добавьте `- name: background_noise` в список `aspects`. Mondegrin локально оценивает фон каждой реплики моделью DNSMOS P.835. Меньший BAK означает более заметные помехи. По умолчанию срез включает записи с BAK на уровне 20-го процентиля или ниже. Равные оценки остаются вместе. Границу можно изменить параметром `quantiles`.
+Добавьте `- type: background_noise` в список `aspects`. Mondegrin локально оценивает фон каждой реплики моделью DNSMOS P.835. Меньший BAK означает более заметные помехи. По умолчанию срез включает записи с BAK на уровне 20-го процентиля или ниже. Равные оценки остаются вместе. Границу можно изменить параметром `quantiles`.
 
 В отчёте сначала показан WER всего датасета. Сводка ведёт к примерам статистически значимо худших групп. Фактический порог BAK указан в описании аспекта, оценка реплики — рядом с проигрывателем. После загрузки весов анализ работает без сети.
 
@@ -89,8 +89,8 @@ MONDEGRIN_DNSMOS_MODEL_PATH=models/sig_bak_ovr.onnx
 
 ```yaml
 aspects:
-  - name: speech_quality
-  - name: overall_quality
+  - type: speech_quality
+  - type: overall_quality
 ```
 
 Эти аспекты можно включать по отдельности и вместе с `background_noise`. Модель выдаёт SIG, BAK и OVRL за один вызов на аудиоокно. Каждая оценка калибруется до усреднения по окнам записи.
@@ -116,11 +116,14 @@ MONDEGRIN_DNSMOS_DEVICE=gpu .venv-gpu/bin/mondegrin analyze data/dataset.jsonl -
 Для нового аспекта создайте модуль в `src/mondegrin/aspects/`. Например, проверку формата аудио можно поместить в `audio_format.py`:
 
 ```python
+from typing import Literal
+
 from mondegrin.analysis import Record
 from mondegrin.aspects.base import Aspect, Partition
 
 
 class AudioFormat(Aspect):
+    type: Literal["audio_format"] = "audio_format"
     title = "Audio format"
 
     def group(self, records: list[Record]) -> Partition:
@@ -131,6 +134,6 @@ class AudioFormat(Aspect):
 
 ```
 
-В `aspects/__init__.py` импортируйте `AudioFormat` и добавьте пару `"audio_format": AudioFormat` в реестр `ASPECTS`. Затем добавьте в YAML элемент `- name: audio_format`. Параметры аспекта объявляйте обычными Pydantic-полями подкласса. Метод получает весь датасет и возвращает каждую запись ровно в одной группе. Порядок групп определяет порядок строк отчёта. Результаты описывают WER целых реплик.
+В `aspects/__init__.py` импортируйте `AudioFormat` и добавьте этот класс в объединение `ConfiguredAspect`. Затем добавьте в YAML элемент `- type: audio_format`. Параметры аспекта объявляйте обычными Pydantic-полями подкласса. Метод получает весь датасет и возвращает каждую запись ровно в одной группе. Порядок групп определяет порядок строк отчёта. Результаты описывают WER целых реплик.
 
 Аспект объявляет список требований в атрибуте класса `requirements`. По умолчанию список пуст. Если нужны интервалы речи, импортируйте `Requirement` из `mondegrin.analysis` и укажите `requirements = [Requirement.VAD]`. Перед анализом Mondegrin объединяет требования выбранных аспектов. Если среди них есть `vad`, Silero один раз размечает каждый используемый путь к аудио. Все выбранные аспекты получают эту разметку в `record.speech_activity`. Поле `total_samples` и границы полуоткрытых интервалов `intervals` выражены в отсчётах при 16 кГц. Пустой список интервалов означает, что детектор обработал запись и не нашёл речи.

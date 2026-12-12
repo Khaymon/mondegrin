@@ -6,19 +6,30 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from typing import Annotated
 from unittest.mock import patch
 
 from helpers import ByLine
+from pydantic import Field
 from typer.testing import CliRunner
 
 from mondegrin import app
 from mondegrin.analysis import Requirement
-from mondegrin.aspects import ASPECTS
+from mondegrin.aspects import NonSpeechRatio, ReferenceLength
+from mondegrin.config import AnalysisConfig
 from mondegrin.models.base import Resource
 from mondegrin.models.dnsmos import DNSMOS
 from mondegrin.models.registry import REGISTRY
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import SpeechActivity
+
+
+class ByLineConfig(AnalysisConfig):
+    aspects: list[
+        Annotated[
+            ByLine | ReferenceLength | NonSpeechRatio, Field(discriminator="type")
+        ]
+    ]
 
 
 class ReportTests(unittest.TestCase):
@@ -28,7 +39,7 @@ class ReportTests(unittest.TestCase):
         root = Path(tmp.name)
         self.data = root / "data.jsonl"
         self.cfg = root / "analysis.yaml"
-        self.cfg.write_text("aspects: [{name: reference_length}]")
+        self.cfg.write_text("aspects: [{type: reference_length}]")
         self.out = root / "report.html"
         self.wav = root / "clip.wav"
         with wave.open(str(self.wav), "wb") as stream:
@@ -72,7 +83,7 @@ class ReportTests(unittest.TestCase):
 
     def test_lexical_rarity_report(self):
         self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])
-        self.cfg.write_text("aspects: [{name: lexical_rarity}]")
+        self.cfg.write_text("aspects: [{type: lexical_rarity}]")
         html = self.run_cli()
         self.assertIn("Lexical rarity", html)
         self.assertIn("IDF", html)
@@ -82,13 +93,10 @@ class ReportTests(unittest.TestCase):
     def test_reference_length_default_quantile(self):
         default = self.run_cli()
         self.assertIn("66.67%", default)
-        self.cfg.write_text("aspects: [{name: reference_length, quantiles: [0.25]}]")
+        self.cfg.write_text("aspects: [{type: reference_length, quantiles: [0.25]}]")
         self.assertEqual(self.run_cli(), default)
 
     def test_selected_aspects_share_prepared_speech_activity(self):
-        class AnnotatedLines(ByLine):
-            requirements = [Requirement.VAD]
-
         with (
             patch("mondegrin.models.vad.load_silero_vad") as vad,
             patch.object(SileroVAD, "annotate") as annotate,
@@ -98,16 +106,19 @@ class ReportTests(unittest.TestCase):
             annotate.return_value = {
                 "speech_activity": SpeechActivity(total_samples=10, intervals=[(1, 5)])
             }
-            with patch.dict(ASPECTS, annotated_lines=AnnotatedLines):
+            with (
+                patch("mondegrin.config.AnalysisConfig", ByLineConfig),
+                patch.object(ByLine, "requirements", [Requirement.VAD]),
+            ):
                 for names in (
-                    ["reference_length", "annotated_lines"],
-                    ["non_speech_ratio", "annotated_lines"],
+                    ["reference_length", "by_line"],
+                    ["non_speech_ratio", "by_line"],
                 ):
                     with self.subTest(names=names):
                         vad.reset_mock()
                         annotate.reset_mock()
                         self.cfg.write_text(
-                            json.dumps({"aspects": [{"name": name} for name in names]})
+                            json.dumps({"aspects": [{"type": name} for name in names]})
                         )
                         html = self.run_cli()
                         vad.assert_called_once_with(sequence=True)
@@ -117,7 +128,7 @@ class ReportTests(unittest.TestCase):
 
     def test_dnsmos_aspects_share_scores_and_show_metric_cutoffs(self):
         self.cfg.write_text(
-            "aspects: [{name: background_noise}, {name: speech_quality}, {name: overall_quality}]"
+            "aspects: [{type: background_noise}, {type: speech_quality}, {type: overall_quality}]"
         )
         model = object.__new__(DNSMOS)
         model.device = Resource.CPU
@@ -141,14 +152,14 @@ class ReportTests(unittest.TestCase):
 
     def test_multiple_quantiles_via_yaml(self):
         self.cfg.write_text(
-            "aspects: [{name: reference_length, quantiles: [0.2, 0.8]}]"
+            "aspects: [{type: reference_length, quantiles: [0.2, 0.8]}]"
         )
         html = self.run_cli()
         self.assertIn("0.8", html)
 
     def test_config_required_and_validated_before_dataset(self):
         self.wav.unlink()
-        self.cfg.write_text("aspects: [{name: typo}]")
+        self.cfg.write_text("aspects: [{type: typo}]")
         missing = self.invoke_cli()
         self.assertEqual(missing.exit_code, 2)
         self.assertIn("--config", missing.output)
@@ -160,7 +171,7 @@ class ReportTests(unittest.TestCase):
     def test_duplicate_setting_rejected_before_reading_audio(self):
         self.wav.unlink()
         self.cfg.write_text(
-            "aspects: [{name: reference_length, quantiles: [0.1], quantiles: [0.2]}]"
+            "aspects: [{type: reference_length, quantiles: [0.1], quantiles: [0.2]}]"
         )
         result = self.invoke_cli("--config", self.cfg)
         self.assertEqual(result.exit_code, 1)
@@ -168,8 +179,8 @@ class ReportTests(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_registered_aspects_and_standalone_examples(self):
-        self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
-        with patch.dict(ASPECTS, by_line=ByLine):
+        self.cfg.write_text("aspects: [{type: by_line}, {type: reference_length}]")
+        with patch("mondegrin.config.AnalysisConfig", ByLineConfig):
             html = self.run_cli()
             self.assertEqual(html, self.run_cli())
         before, sections = html.split('<section id="aspect-1"', 1)
@@ -196,9 +207,9 @@ class ReportTests(unittest.TestCase):
             rows.append((ref, hyp))
         self.write_dataset(rows)
         self.cfg.write_text(
-            "min_group_size: 2\naspects: [{name: by_line}, {name: reference_length}]"
+            "min_group_size: 2\naspects: [{type: by_line}, {type: reference_length}]"
         )
-        with patch.dict(ASPECTS, by_line=ByLine):
+        with patch("mondegrin.config.AnalysisConfig", ByLineConfig):
             html = self.run_cli()
         summary = html.split("</ol>", 1)[0]
         self.assertIn("42 errors / 60 reference words", summary)
@@ -223,7 +234,7 @@ class ReportTests(unittest.TestCase):
         for minimum in (10, 50):
             with self.subTest(minimum=minimum):
                 self.cfg.write_text(
-                    f"min_group_size: {minimum}\naspects: [{{name: reference_length, quantiles: [0.2, 0.6]}}]"
+                    f"min_group_size: {minimum}\naspects: [{{type: reference_length, quantiles: [0.2, 0.6]}}]"
                 )
                 html = self.run_cli()
                 self.assertIn(f"Each side needs at least {minimum} recordings", html)
