@@ -2,6 +2,7 @@
 
 import json
 import random
+import sys
 import unicodedata
 import wave
 from collections import Counter
@@ -10,7 +11,9 @@ from enum import StrEnum
 from functools import cache
 from pathlib import Path
 
-from .records import Record
+from tqdm import tqdm
+
+from mondegrin.records import Record
 
 
 def words(text):
@@ -59,14 +62,19 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
     """Prepare records for grouping, sharing VAD annotations for repeated audio paths."""
     detect_speech = None
     if Requirement.VAD in requirements:
-        from .models.vad import SileroVAD
+        from mondegrin.models.vad import SileroVAD
 
         detect_speech = cache(SileroVAD().detect)
     score_noise = None
     records = []
     excluded = 0
     with path.open(encoding="utf-8-sig") as source:
-        for line, raw in enumerate(source, 1):
+        total = None
+        if sys.stderr.isatty() and source.seekable():
+            total = sum(1 for _ in source)
+            source.seek(0)
+        rows = tqdm(source, total=total, desc="Analyzing dataset", unit="line", disable=None)
+        for line, raw in enumerate(rows, 1):
             if not raw.strip():
                 continue
             try:
@@ -87,7 +95,7 @@ def load(path: Path, *, requirements: Collection[Requirement] = ()):
                     continue
                 distance, _ = align(ref, words(obj["prediction"]))
                 if Requirement.DNSMOS in requirements and score_noise is None:
-                    from .models.dnsmos import DNSMOS
+                    from mondegrin.models.dnsmos import DNSMOS
 
                     score_noise = cache(DNSMOS().score)
                 records.append(Record(

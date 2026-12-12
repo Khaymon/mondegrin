@@ -1,6 +1,6 @@
-from ..analysis import Record
-from .audio_length import duration_seconds
-from .quantile import QuantileAspect
+from mondegrin.analysis import Record
+from mondegrin.aspects.audio_length import duration_seconds
+from mondegrin.aspects.quantile import QuantileAspect
 
 
 class WordsPerSecond(QuantileAspect):

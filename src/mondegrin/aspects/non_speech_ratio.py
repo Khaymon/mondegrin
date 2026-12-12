@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 
-from ..analysis import Record, Requirement
-from .quantile import QuantileAspect
+from mondegrin.analysis import Record, Requirement
+from mondegrin.aspects.quantile import QuantileAspect
 
 
 def non_speech_fraction(total_samples: int, intervals: Iterable[tuple[int, int]]) -> float:

@@ -1,5 +1,5 @@
-from ..analysis import Record
-from .quantile import QuantileAspect
+from mondegrin.analysis import Record
+from mondegrin.aspects.quantile import QuantileAspect
 
 
 class ReferenceLength(QuantileAspect):

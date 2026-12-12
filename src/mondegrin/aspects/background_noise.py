@@ -1,8 +1,8 @@
 from pydantic import Field
 
-from ..analysis import Record, Requirement
-from .base import Partition
-from .quantile import QuantileAspect, Quantiles
+from mondegrin.analysis import Record, Requirement
+from mondegrin.aspects.base import Partition
+from mondegrin.aspects.quantile import QuantileAspect, Quantiles
 
 
 class BackgroundNoise(QuantileAspect):
