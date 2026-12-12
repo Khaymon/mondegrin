@@ -1,7 +1,7 @@
 """Contract for independent audio annotation models."""
 
 from abc import ABC, abstractmethod
-from typing import Literal
+from enum import StrEnum
 
 import numpy as np
 
@@ -9,9 +9,15 @@ from mondegrin.audio import AudioFormat
 from mondegrin.records import AudioAnnotations
 
 
+class Resource(StrEnum):
+    AUTO = "auto"
+    CPU = "cpu"
+    GPU = "gpu"
+
+
 class AudioModel(ABC):
     input_format: AudioFormat
-    resource: Literal["cpu", "gpu"]
+    device: Resource
     fields: frozenset[str]
 
     @abstractmethod

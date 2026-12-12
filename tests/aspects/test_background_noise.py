@@ -28,11 +28,11 @@ class BackgroundNoiseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MONDEGRIN_DNSMOS_MODEL_PATH"):
             DNSMOS()
 
-    def test_requested_cuda_must_be_active(self):
+    def test_requested_gpu_must_be_active(self):
         with (
             patch.dict(
                 os.environ,
-                MONDEGRIN_DNSMOS_DEVICE="CUDA",
+                MONDEGRIN_DNSMOS_DEVICE="GPU",
                 MONDEGRIN_DNSMOS_MODEL_PATH=__file__,
             ),
             patch(
@@ -40,7 +40,7 @@ class BackgroundNoiseTests(unittest.TestCase):
                 return_value=[CPU_PROVIDER_NAME],
             ),
             patch("mondegrin.models.dnsmos.ort.InferenceSession") as session,
-            self.assertRaisesRegex(ValueError, "CUDA is unavailable"),
+            self.assertRaisesRegex(ValueError, "GPU is unavailable"),
         ):
             session.return_value.get_providers.return_value = [CPU_PROVIDER_NAME]
             DNSMOS()
@@ -58,21 +58,18 @@ class BackgroundNoiseTests(unittest.TestCase):
         # Eleven seconds yields two overlapping windows with distinct raw scores.
         run = session.return_value.run
         run.side_effect = [[np.array([[1.0, 2.0, 3.0]])], [np.array([[3.0, 4.0, 1.0]])]]
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp, "two_windows.wav")
-            sf.write(path, np.zeros(11 * 16000), 16000)
-            scores = scorer.score(path)
+        scores = scorer.annotate(np.zeros(11 * 16000, dtype=np.float32))
         self.assertEqual(run.call_count, 2)
-        np.testing.assert_allclose(
-            scores, (2.02705906, 3.11473116, 1.93864056), atol=1e-7
-        )
+        self.assertAlmostEqual(scores["speech_quality_sig"], 2.02705906)
+        self.assertAlmostEqual(scores["background_noise_bak"], 3.11473116)
+        self.assertAlmostEqual(scores["overall_quality_ovrl"], 1.93864056)
 
     def test_invalid_sample_shapes_are_rejected_before_padding(self):
         scorer = object.__new__(DNSMOS)
         with patch("mondegrin.models.dnsmos.np.tile", side_effect=AssertionError):
             for samples in (np.empty(0), np.empty((400, 1))):
                 with self.subTest(shape=samples.shape), self.assertRaises(ValueError):
-                    scorer.score_samples(samples)
+                    scorer.annotate(samples)
 
     def test_padding_preserves_shared_short_audio(self):
         with TemporaryDirectory() as tmp:
@@ -82,7 +79,7 @@ class BackgroundNoiseTests(unittest.TestCase):
         scorer = object.__new__(DNSMOS)
         snapshot = samples.copy()
         with patch.object(scorer, "_score_window", return_value=(1, 2, 3)):
-            scorer.score_samples(samples)
+            scorer.annotate(samples)
         self.assertEqual(samples.shape, (1600,))
         np.testing.assert_array_equal(samples, snapshot)
 
@@ -91,10 +88,12 @@ class BackgroundNoiseTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "short.wav"
             sf.write(path, np.zeros((800, 2)), 8000)
-            self.assertTrue(np.isfinite(scorer.score(path)).all())
+            samples = prepare_audio(path, [MONO_16K])[MONO_16K]
+            scores = scorer.annotate(samples)
+            self.assertTrue(np.isfinite(list(scores.values())).all())
             sf.write(path, np.zeros(0), 16000)
             with self.assertRaisesRegex(ValueError, "Zero-duration"):
-                scorer.score(path)
+                prepare_audio(path, [MONO_16K])
 
     def test_matches_upstream_bak_for_repeated_and_multiwindow_audio(self):
         scorer = self.real_scorer()
@@ -107,4 +106,8 @@ class BackgroundNoiseTests(unittest.TestCase):
                     sf.write(
                         path, 0.3 * np.sin(2 * np.pi * 440 * t) * np.exp(-t / 2), 16000
                     )
-                    self.assertAlmostEqual(scorer.score(path).bak, expected, places=4)
+                    samples = prepare_audio(path, [MONO_16K])[MONO_16K]
+                    scores = scorer.annotate(samples)
+                    self.assertAlmostEqual(
+                        scores["background_noise_bak"], expected, places=4
+                    )
