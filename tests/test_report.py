@@ -16,7 +16,7 @@ from helpers import ByLine
 from mondegrin import main
 from mondegrin.analysis import Requirement
 from mondegrin.aspects import ASPECTS
-from mondegrin.models.dnsmos import DNSMOS, DNSMOSScores
+from mondegrin.models.dnsmos import DNSMOS
 from mondegrin.models.registry import REGISTRY
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import SpeechActivity
@@ -120,11 +120,15 @@ class ReportTests(unittest.TestCase):
         model.resource = "cpu"
         with (
             patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
-            patch.object(model, "score_samples") as score,
+            patch.object(model, "annotate") as annotate,
         ):
-            score.return_value = DNSMOSScores(sig=3.25, bak=2.75, ovrl=2.5)
+            annotate.return_value = {
+                "speech_quality_sig": 3.25,
+                "background_noise_bak": 2.75,
+                "overall_quality_ovrl": 2.5,
+            }
             html = self.run_cli("--config", self.cfg)
-            score.assert_called_once()
+            annotate.assert_called_once()
         for metric, score in [("SIG", 3.25), ("BAK", 2.75), ("OVRL", 2.5)]:
             with self.subTest(metric=metric):
                 self.assertIn(f"{metric} at or below percentile 20", html)
