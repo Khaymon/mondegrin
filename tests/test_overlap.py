@@ -26,6 +26,7 @@ class DetectorTests(unittest.TestCase):
         detector.session = Mock()
 
         def predict(outputs, inputs):
+            self.assertEqual(outputs, ["logits"])
             chunk = inputs["input_values"][0, 0]
             label = 5 if chunk[0] else 0
             return [np.eye(7)[np.full(589, label)][None]]
