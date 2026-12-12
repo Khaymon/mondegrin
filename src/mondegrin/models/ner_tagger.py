@@ -1,13 +1,11 @@
 """Detect English reference names and score their recovery in predictions."""
 
-import re
-import unicodedata
 from bisect import bisect_left, bisect_right
 
 import spacy
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mondegrin.alignment import align, words
+from mondegrin.alignment import align, word_matches, words
 from mondegrin.models.base import TextModel
 from mondegrin.records import TagMention
 
@@ -17,14 +15,11 @@ def score_mentions(
 ) -> list[TagMention]:
     if not spans:
         return []
-    # Keep one character per source character so offsets survive casefold expansions.
-    separated = "".join(
-        " " if unicodedata.category(c).startswith("P") else c for c in reference
-    )
-    tokens = list(re.finditer(r"\S+", separated))
+    tokens = list(word_matches(reference))
     starts = [token.start() for token in tokens]
     ends = [token.end() for token in tokens]
-    _, edits = align(words(reference), words(prediction), traceback=True)
+    ref_words = [token.group().casefold() for token in tokens]
+    _, edits = align(ref_words, words(prediction), traceback=True)
     ref_columns = [i for i, (ref, _) in enumerate(edits) if ref is not None]
     mentions = []
     for start, end, label in spans:
