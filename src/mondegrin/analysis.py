@@ -11,7 +11,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 from mondegrin.alignment import align, words
-from mondegrin.inference import InferenceError, InferencePool
+from mondegrin.models.inference import InferenceError, InferencePool
 from mondegrin.models.registry import Requirement, build_models
 from mondegrin.records import Record
 

@@ -35,7 +35,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 ]
             )
         )
-        with patch("mondegrin.inference.prepare_audio") as read:
+        with patch("mondegrin.models.inference.prepare_audio") as read:
             records, excluded = analysis.load(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
