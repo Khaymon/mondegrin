@@ -1,7 +1,15 @@
 from pathlib import Path
+from typing import Annotated
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidateAs,
+    ValidationError,
+    field_validator,
+)
 from yaml.constructor import ConstructorError
 
 from mondegrin.aspects import ASPECTS, Aspect
@@ -33,35 +41,30 @@ class ConfigLoader(yaml.SafeLoader):
         return result
 
 
+class AspectEntry(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: str
+
+    def build(self) -> Aspect:
+        if self.name not in ASPECTS:
+            raise ValueError(f"unknown aspect {self.name!r}")
+        return ASPECTS[self.name].model_validate(self.model_extra)
+
+
+ConfiguredAspect = Annotated[Aspect, ValidateAs(AspectEntry, AspectEntry.build)]
+
+
 class AnalysisConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     min_group_size: int = Field(default=10, ge=2, strict=True)
-    aspects: list[Aspect] = Field(min_length=1)
+    aspects: list[ConfiguredAspect] = Field(min_length=1)
 
-    @field_validator("aspects", mode="before")
+    @field_validator("aspects")
     @classmethod
-    def resolve_aspects(cls, entries: object) -> list[Aspect]:
-        if not isinstance(entries, list):
-            raise ValueError("expected a list of aspects")
-        selected = []
-        seen = set()
-        for index, entry in enumerate(entries):
-            if not isinstance(entry, dict):
-                raise ValueError(f"aspects[{index}]: expected a mapping")
-            name = entry.get("name")
-            if not isinstance(name, str) or name not in ASPECTS:
-                raise ValueError(f"aspects[{index}].name: unknown aspect {name!r}")
-            if name in seen:
-                raise ValueError(
-                    f"aspects[{index}].name: aspect {name!r} is listed twice"
-                )
-            seen.add(name)
-            params = {k: v for k, v in entry.items() if k != "name"}
-            try:
-                selected.append(ASPECTS[name].model_validate(params))
-            except ValidationError as exc:
-                raise ValueError(f"aspects[{index}]: {exc}") from exc
-        return selected
+    def unique_aspects(cls, aspects: list[Aspect]) -> list[Aspect]:
+        if len({type(aspect) for aspect in aspects}) != len(aspects):
+            raise ValueError("each aspect may be listed only once")
+        return aspects
 
 
 def load_config(path: Path) -> AnalysisConfig:
