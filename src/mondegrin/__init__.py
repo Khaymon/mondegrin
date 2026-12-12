@@ -52,7 +52,7 @@ def analyze(
             partition = aspect.group(records)
             partition.check_membership(records)
             result = compare_partition(partition, settings.min_group_size)
-            results.append((aspect.title, result))
+            results.append((aspect, result))
         page = render(dataset.name, results, excluded, settings.min_group_size)
         with NamedTemporaryFile(
             dir=report_path.parent, delete=False, mode="w", encoding="utf-8"

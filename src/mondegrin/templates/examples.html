@@ -18,7 +18,7 @@
         {% endfor %}</tr>
       {% endfor %}
     </table></div>
-    {% set mentions = name_aspect.mentions(item.record) if title == name_aspect.title else [] %}
+    {% set mentions = aspect.mentions(item.record) if aspect.type == "named_entity_presence" else [] %}
     {% if mentions %}
       <ul aria-label="Detected name mentions">
         {% for mention in mentions %}

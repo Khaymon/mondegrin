@@ -21,18 +21,18 @@
   {% endif %}
   {% if results|length > 1 %}
     <nav class="tabs aspect-tabs" aria-label="Analyzed aspects">
-      {% for title, result in results %}
-        <a id="tab-{{ loop.index }}" href="#aspect-{{ loop.index }}">{{ title }}</a>
+      {% for aspect, result in results %}
+        <a id="tab-{{ loop.index }}" href="#aspect-{{ loop.index }}">{{ aspect.title }}</a>
       {% endfor %}
     </nav>
   {% endif %}
-  {% for title, result in results %}
+  {% for aspect, result in results %}
   <section id="aspect-{{ loop.index }}">
-    <h2>{{ title }}</h2>
+    <h2>{{ aspect.title }}</h2>
     <p>{{ result.rule }}</p>
-    {% if title == name_aspect.title %}
-      {% set correct, total = mention_counts(result) %}
-      <p>Correct detected name mentions: {{ correct }} / {{ total }} ({{ rate(correct / total if total else none) }})</p>
+    {% if aspect.type == "named_entity_presence" %}
+      {% set correct, total = mention_counts(aspect, result) %}
+      <p>Correct detected entity mentions: {{ correct }} / {{ total }} ({{ rate(correct / total if total else none) }})</p>
     {% endif %}
     {% if not result.confidence %}
       <p>Insufficient data for the test. Each side needs at least {{ minimum }} recordings.</p>
@@ -70,7 +70,7 @@
     </details>
     <h3>Error examples by group</h3>
     {% set aspect_id = loop.index %}
-    <nav class="tabs group-tabs" aria-label="{{ title }} example groups">
+    <nav class="tabs group-tabs" aria-label="{{ aspect.title }} example groups">
       {% for label in result.groups %}
         <a id="tab-{{ aspect_id }}-group-{{ loop.index }}" href="#aspect-{{ aspect_id }}-group-{{ loop.index }}">{{ label }}</a>
       {% endfor %}

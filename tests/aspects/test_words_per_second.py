@@ -31,15 +31,21 @@ class WordsPerSecondTests(unittest.TestCase):
     def test_reference_count_divided_by_full_clip_duration(self):
         self.write_clip("long.wav", 10 * 8000)
         self.write_clip("short.wav", 2 * 8000)
+        for name, original in [
+            ("long2.wav", "long.wav"),
+            ("long3.wav", "long.wav"),
+            ("short2.wav", "short.wav"),
+        ]:
+            (self.root / name).hardlink_to(self.root / original)
         five = "one, two three four five!"
         ten = f"{five} {five}"
         records = self.records(
             [
                 ("long.wav", ten, ten),
-                ("long.wav", five, five),
-                ("long.wav", ten, ""),
+                ("long2.wav", five, five),
+                ("long3.wav", ten, ""),
                 ("short.wav", "two words", ""),
-                ("short.wav", five, five),
+                ("short2.wav", five, five),
             ]
         )
         aspect = WordsPerSecond(quantiles=[0.2, 0.8])
