@@ -21,6 +21,22 @@ class DetectorTests(unittest.TestCase):
             for length in (1, 2000, 160700):
                 self.assertEqual(self.score(classes, length), float(label >= 4))
 
+    def test_partial_second_window_uses_its_own_audio(self):
+        detector = object.__new__(OverlapDetector)
+        detector.session = Mock()
+
+        def predict(outputs, inputs):
+            chunk = inputs["input_values"][0, 0]
+            label = 5 if chunk[0] else 0
+            return [np.eye(7)[np.full(589, label)][None]]
+
+        detector.session.run.side_effect = predict
+        samples = np.zeros(161000, dtype=np.float32)
+        samples[160000:] = 1
+        self.assertEqual(
+            detector.run(samples)["overlapping_speech_ratio"], 1000 / 161000
+        )
+
     def test_midpoint_between_first_two_centers(self):
         classes = np.zeros(589, dtype=int)
         classes[1] = 4
