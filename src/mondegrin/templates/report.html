@@ -30,8 +30,8 @@
   <section id="aspect-{{ loop.index }}">
     <h2>{{ title }}</h2>
     <p>{{ result.rule }}</p>
-    {% if result.name_mentions is not none %}
-      {% set correct, total = mention_counts(result.name_mentions) %}
+    {% if title == name_aspect.title %}
+      {% set correct, total = mention_counts(result) %}
       <p>Correct detected name mentions: {{ correct }} / {{ total }} ({{ rate(correct / total if total else none) }})</p>
     {% endif %}
     {% if not result.confidence %}

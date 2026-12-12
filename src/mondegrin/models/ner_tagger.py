@@ -6,12 +6,12 @@ from bisect import bisect_left, bisect_right
 
 from mondegrin.alignment import align, words
 from mondegrin.models.base import TextModel
-from mondegrin.records import NameMention
+from mondegrin.records import TagMention
 
 
 def score_mentions(
-    reference: str, prediction: str, spans: list[tuple[int, int]]
-) -> list[NameMention]:
+    reference: str, prediction: str, spans: list[tuple[int, int, str]]
+) -> list[TagMention]:
     if not spans:
         return []
     # Keep one character per source character so offsets survive casefold expansions.
@@ -24,7 +24,7 @@ def score_mentions(
     _, edits = align(words(reference), words(prediction), traceback=True)
     ref_columns = [i for i, (ref, _) in enumerate(edits) if ref is not None]
     mentions = []
-    for start, end in spans:
+    for start, end, label in spans:
         if end <= start:
             continue
         first = bisect_right(ends, start)
@@ -33,7 +33,8 @@ def score_mentions(
             continue
         columns = edits[ref_columns[first] : ref_columns[stop - 1] + 1]
         mentions.append(
-            NameMention(
+            TagMention(
+                label=label,
                 text=reference[start:end],
                 correct=all(ref == hyp for ref, hyp in columns),
             )
@@ -54,16 +55,15 @@ def load_tagger():
     )
 
 
-class EnglishNameTagger(TextModel):
-    fields = frozenset({"name_mentions"})
+class NERTagger(TextModel):
+    fields = frozenset({"tag_mentions"})
 
     def __init__(self):
         self.tagger = load_tagger()
 
     def annotate(self, target: str, prediction: str) -> dict[str, object]:
         spans = [
-            (ent.start_char, ent.end_char)
+            (ent.start_char, ent.end_char, ent.label_)
             for ent in self.tagger(target).ents
-            if ent.label_ in {"PERSON", "ORG"}
         ]
-        return {"name_mentions": score_mentions(target, prediction, spans)}
+        return {"tag_mentions": score_mentions(target, prediction, spans)}

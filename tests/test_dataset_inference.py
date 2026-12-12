@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from threading import Event
+from threading import Event, get_ident
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -65,16 +65,26 @@ class AnalysisInferenceTests(unittest.TestCase):
             [("one", "one", 0), ("two words", "", 2)],
         )
         self.assertEqual(
-            [r.annotations.speech_activity.total_samples for r in records], [32, 32]
+            [r.annotations.audio.speech_activity.total_samples for r in records],
+            [32, 32],
         )
 
     def test_text_model_receives_each_included_transcript_pair(self):
+        worker_threads = []
+
         class PairModel(TextModel):
-            fields = frozenset({"name_mentions"})
+            fields = frozenset({"tag_mentions"})
 
             def annotate(self, target, prediction):
+                worker_threads.append(get_ident())
                 return {
-                    "name_mentions": [{"text": target, "correct": target == prediction}]
+                    "tag_mentions": [
+                        {
+                            "label": "PERSON",
+                            "text": target,
+                            "correct": target == prediction,
+                        }
+                    ]
                 }
 
         self.dataset.write_text(
@@ -87,21 +97,57 @@ class AnalysisInferenceTests(unittest.TestCase):
             )
         )
         with (
-            patch.dict(REGISTRY, {Requirement.ENGLISH_NAMES: PairModel}),
-            patch("mondegrin.dataset.InferencePool") as pool,
+            patch.dict(REGISTRY, {Requirement.NER_TAGGER: PairModel}),
+            patch("mondegrin.models.pool.prepare_audio") as read,
         ):
             records, excluded = dataset.prepare_records(
-                self.dataset, requirements=[Requirement.ENGLISH_NAMES]
+                self.dataset, requirements=[Requirement.NER_TAGGER]
             )
-        pool.assert_not_called()
+        read.assert_not_called()
+        self.assertNotIn(get_ident(), worker_threads)
         self.assertEqual(excluded, 1)
         self.assertEqual(
             [
                 (r.line, m.text, m.correct)
                 for r in records
-                for m in r.text_annotations.name_mentions
+                for m in r.annotations.text.tag_mentions
             ],
             [(1, "Alice!", True), (3, "Alice!", False)],
+        )
+
+    def test_shared_audio_and_per_row_ner_annotations(self):
+        from types import SimpleNamespace
+
+        from mondegrin.aspects import NamedEntityPresence
+
+        self.dataset.write_text(self.row("May", "May") + "\n" + self.row("May", "June"))
+        predict = Mock(
+            return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
+        )
+        audio = FakeModel(
+            MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
+        )
+        with (
+            patch.dict(REGISTRY, {Requirement.VAD: lambda: audio}),
+            patch("mondegrin.models.ner_tagger.load_tagger") as load,
+        ):
+            load.return_value.return_value.ents = [
+                SimpleNamespace(label_="DATE", start_char=0, end_char=3)
+            ]
+            records, _ = dataset.prepare_records(
+                self.dataset, requirements=[Requirement.VAD, Requirement.NER_TAGGER]
+            )
+        predict.assert_called_once()
+        self.assertEqual(
+            [r.annotations.audio.speech_activity.total_samples for r in records],
+            [32, 32],
+        )
+        mentions = [r.annotations.text.tag_mentions[0] for r in records]
+        self.assertEqual(
+            [(m.label, m.correct) for m in mentions], [("DATE", True), ("DATE", False)]
+        )
+        self.assertEqual(
+            NamedEntityPresence().group(records).groups["No detected name"], records
         )
 
     def test_earliest_failure(self):

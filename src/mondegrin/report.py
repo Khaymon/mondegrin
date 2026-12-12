@@ -4,11 +4,16 @@ import random
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from mondegrin.alignment import align, words
+from mondegrin.aspects.named_entity_presence import NamedEntityPresence
 from mondegrin.comparison import AspectResult
 
 
-def mention_counts(mentions):
-    groups = mentions.values()
+def mention_counts(result):
+    groups = [
+        NamedEntityPresence.mentions(r)
+        for g in result.groups.values()
+        for r in g.records
+    ]
     return sum(m.correct for group in groups for m in group), sum(map(len, groups))
 
 
@@ -54,6 +59,7 @@ def render(
         results=results,
         findings=findings,
         examples=examples,
+        name_aspect=NamedEntityPresence,
         mention_counts=mention_counts,
         minimum=minimum,
         excluded=excluded,

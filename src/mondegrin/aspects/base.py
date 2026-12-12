@@ -7,11 +7,10 @@ from typing import ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from mondegrin.models.registry import Requirement
-from mondegrin.records import NameMention, Record
+from mondegrin.records import Record
 
 
 class Partition(BaseModel):
-    name_mentions: dict[int, list[NameMention]] | None = None
     rule: str
     groups: dict[str, list[Record]] = Field(min_length=1)
 

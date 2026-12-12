@@ -82,7 +82,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         return self.out.read_text()
 
-    @patch("mondegrin.models.english_names.load_tagger")
+    @patch("mondegrin.models.ner_tagger.load_tagger")
     def test_name_mention_report(self, load):
         self.write_dataset([("Alice joined AT&T", "Alice joined"), ("hi", "hi")])
         self.cfg.write_text(

@@ -5,19 +5,19 @@ from enum import StrEnum
 
 from mondegrin.models.base import AudioModel, TextModel
 from mondegrin.models.dnsmos import DNSMOS
-from mondegrin.models.english_names import EnglishNameTagger
+from mondegrin.models.ner_tagger import NERTagger
 from mondegrin.models.vad import SileroVAD
 from mondegrin.records import AudioAnnotations, TextAnnotations
 
 
 class Requirement(StrEnum):
     DNSMOS = "dnsmos"
-    ENGLISH_NAMES = "english_names"
+    NER_TAGGER = "ner_tagger"
     VAD = "vad"
 
 
 REGISTRY: dict[Requirement, Callable[[], AudioModel | TextModel]] = {
-    Requirement.ENGLISH_NAMES: EnglishNameTagger,
+    Requirement.NER_TAGGER: NERTagger,
     Requirement.VAD: SileroVAD,
     Requirement.DNSMOS: DNSMOS,
 }

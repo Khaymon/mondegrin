@@ -45,7 +45,7 @@ class BackgroundNoise(DNSMOSAspect):
     metric = "BAK"
 
     def score_for(self, record: Record) -> float | None:
-        return record.annotations.background_noise_bak
+        return record.annotations.audio.background_noise_bak
 
 
 class SpeechQuality(DNSMOSAspect):
@@ -57,7 +57,7 @@ class SpeechQuality(DNSMOSAspect):
     metric = "SIG"
 
     def score_for(self, record: Record) -> float | None:
-        return record.annotations.speech_quality_sig
+        return record.annotations.audio.speech_quality_sig
 
 
 class OverallQuality(DNSMOSAspect):
@@ -67,4 +67,4 @@ class OverallQuality(DNSMOSAspect):
     metric = "OVRL"
 
     def score_for(self, record: Record) -> float | None:
-        return record.annotations.overall_quality_ovrl
+        return record.annotations.audio.overall_quality_ovrl
