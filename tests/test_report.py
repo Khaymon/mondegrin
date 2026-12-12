@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from aspects.test_aspects import ByLine
+from helpers import ByLine
 
 from mondegrin import main
 from mondegrin.analysis import Requirement
@@ -34,10 +34,20 @@ class ReportTests(unittest.TestCase):
         for i in range(1, 37):
             ref = "yes" if i % 3 == 0 or i <= 9 else "two words"
             hyp = "no" if i % 3 == 0 else ref
-            rows.append(
-                json.dumps(dict(audio="clip.wav", reference=ref, prediction=hyp))
+            rows.append((ref, hyp))
+        self.write_dataset(rows)
+
+    def write_dataset(self, rows):
+        self.data.write_text(
+            "\n".join(
+                json.dumps(
+                    dict(
+                        audio=self.wav.name, reference=reference, prediction=prediction
+                    )
+                )
+                for reference, prediction in rows
             )
-        self.data.write_text("\n".join(rows))
+        )
 
     def run_cli(self, *args):
         argv = [
@@ -156,8 +166,8 @@ class ReportTests(unittest.TestCase):
         for i in range(1, 37):
             ref = "one two three four" if i <= 8 else "one"
             hyp = "" if i <= 8 or i % 3 == 0 else ref
-            rows.append(dict(audio="clip.wav", reference=ref, prediction=hyp))
-        self.data.write_text("\n".join(map(json.dumps, rows)))
+            rows.append((ref, hyp))
+        self.write_dataset(rows)
         self.cfg.write_text("aspects: [{name: by_line}, {name: reference_length}]")
         with patch.dict(ASPECTS, by_line=ByLine):
             html = self.run_cli("--config", self.cfg, "--min-group-size", "2")
@@ -176,11 +186,11 @@ class ReportTests(unittest.TestCase):
 
     def test_all_groups_have_examples_even_without_a_significant_difference(self):
         rows = [
-            dict(audio="clip.wav", reference=text, prediction="")
+            (text, "")
             for text in ["one", "two words", "three whole words"]
             for _ in range(12)
         ]
-        self.data.write_text("\n".join(map(json.dumps, rows)))
+        self.write_dataset(rows)
         for minimum in ("10", "50"):
             with self.subTest(minimum=minimum):
                 html = self.run_cli(
@@ -200,13 +210,7 @@ class ReportTests(unittest.TestCase):
                     self.assertTrue(all(12 * i < n <= 12 * (i + 1) for n in lines))
 
     def test_binary_examples_come_from_worse_second_group(self):
-        rows = [(("yes", "yes") if i < 10 else ("two words", "")) for i in range(40)]
-        self.data.write_text(
-            "\n".join(
-                json.dumps(dict(audio="clip.wav", reference=r, prediction=h))
-                for r, h in rows
-            )
-        )
+        self.write_dataset([("yes", "yes")] * 10 + [("two words", "")] * 30)
         html = self.run_cli()
         lines = re.findall(r"<small>Line (\d+)</small>", html)
         self.assertEqual(len(lines), 10)

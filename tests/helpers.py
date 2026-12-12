@@ -1,0 +1,27 @@
+from pathlib import Path
+
+from mondegrin.analysis import Record
+from mondegrin.aspects import Aspect, Partition
+
+
+def record(line, length, errors=0):
+    return Record(
+        line=line,
+        audio=Path("clip.wav"),
+        reference="yes",
+        prediction="yes",
+        length=length,
+        errors=errors,
+    )
+
+
+class ByLine(Aspect):
+    title = "Lines <test>"
+
+    def group(self, records):
+        return Partition(
+            rule="Line number modulo three",
+            groups={
+                f"Group {i}": [r for r in records if r.line % 3 == i] for i in range(3)
+            },
+        )

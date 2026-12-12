@@ -3,54 +3,32 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from mondegrin.analysis import Record
-from mondegrin.aspects import ASPECTS, Aspect, Partition, ReferenceLength
+from helpers import ByLine, record
+
+from mondegrin.aspects import ASPECTS, Partition, ReferenceLength
 from mondegrin.config import load_aspects
 
 
-def record(line, length, errors=0):
-    return Record(
-        line=line,
-        audio=Path("clip.wav"),
-        reference="yes",
-        prediction="yes",
-        length=length,
-        errors=errors,
-    )
-
-
-class ByLine(Aspect):
-    title = "Lines <test>"
-
-    def group(self, records):
-        return Partition(
-            rule="Line number modulo three",
-            groups={
-                f"Group {i}": [r for r in records if r.line % 3 == i] for i in range(3)
-            },
-        )
-
-
 class AspectTests(unittest.TestCase):
-    def test_ties_single_length_and_empty(self):
-        for lengths, sizes in [([1, 2, 2, 5], [3, 1]), ([3] * 4, [4, 0]), ([], [0, 0])]:
+    def test_quantile_groups_keep_ties_and_empty_bins(self):
+        for quantiles, lengths, expected in [
+            ([0.5], [1, 2, 2, 5], [[1, 2, 2], [5]]),
+            ([0.5], [3] * 4, [[3] * 4, []]),
+            (
+                [0.25, 0.5, 0.75],
+                [1, 2, 2, 2, 2, 5, 6, 8],
+                [[1, 2, 2, 2, 2], [], [5], [6, 8]],
+            ),
+            ([0.25, 0.5, 0.75], [], [[], [], [], []]),
+        ]:
             with self.subTest(lengths=lengths):
                 rows = [record(i, n) for i, n in enumerate(lengths, 1)]
-                groups = ReferenceLength(quantiles=[0.5]).group(rows).groups
-                self.assertEqual([len(g) for g in groups.values()], sizes)
-
-    def test_multiple_quantiles_keep_ties_and_empty_bins(self):
-        aspect = ReferenceLength(quantiles=[0.25, 0.5, 0.75])
-        for lengths, expected in [
-            ([1, 2, 2, 2, 2, 5, 6, 8], [[1, 2, 2, 2, 2], [], [5], [6, 8]]),
-            ([], [[], [], [], []]),
-        ]:
-            rows = [record(i, n) for i, n in enumerate(lengths, 1)]
-            partition = aspect.group(rows)
-            partition.check_membership(rows)
-            self.assertEqual(
-                [[r.length for r in g] for g in partition.groups.values()], expected
-            )
+                partition = ReferenceLength(quantiles=quantiles).group(rows)
+                partition.check_membership(rows)
+                self.assertEqual(
+                    [[r.length for r in group] for group in partition.groups.values()],
+                    expected,
+                )
 
     def test_quantiles_validate_order_and_bounds(self):
         for invalid in [[], [0], [1], [0.8, 0.2], [0.4, 0.4], [float("nan")], 0.25]:
@@ -58,6 +36,7 @@ class AspectTests(unittest.TestCase):
                 ReferenceLength(quantiles=invalid)
 
     def test_exact_nearest_rank_on_decimal_boundary(self):
+        # In binary floating point, 0.14 * 100 is just above 14.
         rows = [record(i, i) for i in range(1, 101)]
         groups = ReferenceLength(quantiles=[0.14]).group(rows).groups
         self.assertEqual([len(g) for g in groups.values()], [14, 86])

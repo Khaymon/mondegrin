@@ -14,10 +14,10 @@ class WordsPerSecondTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def write_clip(self, name, seconds):
+    def write_clip(self, name, frames):
         with wave.open(str(self.root / name), "wb") as stream:
             stream.setparams((1, 2, 8000, 0, "NONE", ""))
-            stream.writeframes(bytes(16000 * seconds))
+            stream.writeframes(bytes(2 * frames))
 
     def records(self, rows):
         path = self.root / "dataset.jsonl"
@@ -29,8 +29,8 @@ class WordsPerSecondTests(unittest.TestCase):
         return load(path)[0]
 
     def test_reference_count_divided_by_full_clip_duration(self):
-        self.write_clip("long.wav", 10)
-        self.write_clip("short.wav", 2)
+        self.write_clip("long.wav", 10 * 8000)
+        self.write_clip("short.wav", 2 * 8000)
         five = "one, two three four five!"
         ten = f"{five} {five}"
         records = self.records(
@@ -50,10 +50,8 @@ class WordsPerSecondTests(unittest.TestCase):
         )
 
     def test_proportional_frame_counts_stay_tied(self):
-        for name, frames in [("a.wav", 2400), ("b.wav", 7200)]:
-            with wave.open(str(self.root / name), "wb") as stream:
-                stream.setparams((1, 2, 8000, 0, "NONE", ""))
-                stream.writeframes(bytes(2 * frames))
+        self.write_clip("a.wav", 2400)
+        self.write_clip("b.wav", 7200)
         records = self.records([("a.wav", "one", ""), ("b.wav", "one two three", "")])
         groups = WordsPerSecond(quantiles=[0.5]).group(records).groups.values()
         self.assertEqual(list(map(len, groups)), [2, 0])
