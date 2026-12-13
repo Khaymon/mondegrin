@@ -3,9 +3,7 @@ const sizes = aspects.map(a => a.buckets.length);
 const selected = aspects.map(() => new Set());
 const baseline = aggregate(rows, sizes, selected);
 const tooltip = document.getElementById("tooltip");
-const chips = document.getElementById("chips");
 const clear = document.getElementById("clear");
-const selection = document.getElementById("selection");
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -52,7 +50,6 @@ function inspect(cell) {
 function hideTooltip() { tooltip.hidden = true; }
 window.addEventListener("scroll", hideTooltip, true);
 window.addEventListener("resize", hideTooltip);
-document.addEventListener("keydown", event => { if (event.key === "Escape") hideTooltip(); });
 document.addEventListener("pointerdown", hideTooltip);
 
 function toggle(axis, bin) {
@@ -71,7 +68,10 @@ function makePlot(aspect, axis) {
   if (labels.length !== previousLabels.length || labels.some((label, i) => label !== previousLabels[i])) {
     const headings = element("div", null, "headings");
     headings.style.setProperty("--columns", columns);
-    headings.append(element("span", "WER and clips", "row-title"));
+    const corner = element("div", null, "row-title");
+    if (axis === 0) corner.append(clear);
+    corner.append(element("span", "WER and clips"));
+    headings.append(corner);
     for (const label of labels) headings.append(element("span", label));
     matrix.append(headings);
     previousLabels = labels;
@@ -128,35 +128,31 @@ function drawPlots(filtered) {
       cell.style.backgroundColor = heatColor(wer(current));
       value.textContent = current.count ? (100 * wer(current)).toFixed(1) + "%" : "—";
       size.textContent = current.count.toLocaleString("en-US");
-      if (active) {
-        const label = aspects[axis].title + " " + spanLabel(aspects[axis].buckets[bin]);
-        const chip = element("button", label + " ×");
-        chip.setAttribute("aria-label", "Remove " + label);
-        chip.onclick = () => { toggle(axis, bin); cell.focus(); };
-        chips.append(chip);
-      }
     });
   });
 }
 
 function refresh() {
   hideTooltip();
-  chips.replaceChildren();
   const active = selected.some(s => s.size);
   const result = active ? aggregate(rows, sizes, selected) : baseline;
-  clear.hidden = !active;
-  selection.textContent = active
-    ? count(result.total.count) + " · WER " + rate(result.total)
-    : "Select cells to filter recordings";
+  clear.disabled = !active;
   drawPlots(result);
-  showResults(rows, result.errors, result.total.count, 0);
+  filterRecordings(rows, result.errors, result.total.count);
 }
 
-clear.onclick = () => {
+function resetFilters() {
+  const restoreFocus = document.activeElement === clear;
   selected.forEach(s => s.clear());
   refresh();
-  document.querySelector('.bucket[aria-disabled="false"]')?.focus();
-};
-document.getElementById("overall").textContent = rate(baseline.total);
-document.getElementById("count").textContent = count(rows.length);
+  if (restoreFocus) matrix.querySelector('.bucket[aria-disabled="false"]')?.focus({preventScroll: true});
+  hideTooltip();
+}
+
+clear.onclick = resetFilters;
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+  if (clear.disabled) hideTooltip();
+  else resetFilters();
+});
 refresh();

@@ -7,36 +7,40 @@
   <style>{% include "report.css" %}</style>
 </head>
 <body>
-<header>
-  <div class="wrap toolbar">
+<header id="filters">
+  <div class="wrap">
     <strong class="brand"><svg aria-hidden="true" width="36" height="32" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M3 14v4M10 8v16M17 3v26M24 10v12M31 13v6"/></svg>Mondegrin</strong>
-    <details class="dataset">
-      <summary>{{ data.name }}</summary>
-      <div>Excluded empty references <b>{{ "{:,}".format(data.excluded) }}</b></div>
-    </details>
-    <div class="totals">Overall WER <strong id="overall"></strong><span id="count"></span></div>
+    <a class="jump" id="jump-results" href="#results">View errors</a>
   </div>
 </header>
 <main class="wrap">
   <noscript>Enable JavaScript to explore this report.</noscript>
-  <div class="toolbar">
-    <h1>Word error rate by bucket</h1>
-    <div class="legend">
-      <span>0%</span><span class="ramp"></span><span>30%+ WER</span>
-      <span class="selected-key">Selected</span>
-    </div>
-  </div>
-  <div class="filters" id="filters">
-    <span id="selection" role="status"></span>
-    <div id="chips"></div>
-    <button id="clear" hidden>Clear all</button>
-    <a class="jump" id="jump-results" href="#results">View errors</a>
-  </div>
   <div class="workspace">
-    <div id="plots" role="region" aria-label="Word error rates and recording counts"></div>
+    <div id="plots" role="region" aria-label="Word error rates and recording counts">
+      <button id="clear" disabled aria-label="Reset filters" aria-keyshortcuts="Escape" title="Reset filters (Esc)">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 4v6h6M3.3 10a9 9 0 1 1 2.2 8"/>
+        </svg>Reset
+      </button>
+    </div>
     <section id="results" aria-label="Recordings with errors"></section>
   </div>
 </main>
+<template id="player">
+  <div class="media">
+    <button class="play">
+      <svg class="start" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4Q6 2 8 3L22 11Q24 12 22 13L8 21Q6 22 6 20Z"/></svg>
+      <svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+    </button>
+    <span class="filename"></span>
+    <time></time>
+    <div class="waveform">
+      <svg class="bars" preserveAspectRatio="none" aria-hidden="true" viewBox="0 0 100 38"><path d="M0 19H100"/></svg>
+      <input type="range" min="0" step="0.01" value="0">
+    </div>
+    <audio preload="none"></audio>
+  </div>
+</template>
 <div id="tooltip" role="tooltip" hidden></div>
 <script id="dataset" type="application/json">{{ data|tojson }}</script>
 <script>
