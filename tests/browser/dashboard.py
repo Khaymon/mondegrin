@@ -50,6 +50,14 @@ def check_filters(page, output):
     fixture(output)
     page.goto(output.as_uri())
     cells = page.locator("button[data-axis]")
+    expect(page.locator("main h1, .legend")).to_have_count(0)
+    corner = page.locator(".headings .row-title").first
+    label = corner.get_by_text("WER and clips")
+    reset = corner.get_by_role("button", name="Reset filters")
+    expect(label).to_be_visible()
+    pressed = page.locator('.bucket[aria-pressed="true"]')
+    expect(reset).to_be_hidden()
+    origin = cells.first.bounding_box()
     assert cells.count() == 7
     empty = cells.nth(2)
     assert empty.is_disabled()
@@ -71,14 +79,15 @@ def check_filters(page, output):
     expect(empty).to_be_focused()
     expect(page.locator("#tooltip")).to_contain_text("0 recordings")
     page.keyboard.press("Space")
-    expect(page.locator("#chips button")).to_have_count(0)
-    expect(page.locator("#overall")).to_have_text("45.45%")
+    expect(pressed).to_have_count(0)
+    expect(page.locator("header .totals, #overall, #count")).to_have_count(0)
     cells.first.click()
     cells.nth(3).press("Space")
     expect(cells.nth(3)).to_be_focused()
-    expect(page.locator("#selection")).to_contain_text("50.00%")
-    expect(page.locator("#selection")).to_contain_text("2 recordings")
-    expect(page.locator("#chips button")).to_have_count(2)
+    expect(pressed).to_have_count(2)
+    expect(reset).to_be_visible()
+    expect(label).to_be_hidden()
+    assert cells.first.bounding_box() == origin
     cells.nth(6).hover()
     expect(page.locator("#tooltip")).to_contain_text("0.00%")
     expect(cells.nth(6).locator(".value")).to_have_text("0.0%")
@@ -88,8 +97,11 @@ def check_filters(page, output):
     expect(cells.first).to_have_accessible_name(re.compile("200.00%"))
     expect(cells.first.locator(".value")).to_have_text("200.0%")
     assert cells.first.evaluate(color) == high_color
-    page.locator("#clear").click()
-    expect(page.locator("#chips button")).to_have_count(0)
+    reset.click()
+    expect(label).to_be_visible()
+    expect(reset).to_be_hidden()
+    assert cells.first.bounding_box() == origin
+    expect(pressed).to_have_count(0)
     cells.first.click()
     cells.nth(4).click()
     missing = cells.nth(5)
@@ -98,6 +110,10 @@ def check_filters(page, output):
     assert missing.evaluate(color) == empty_color
     expect(missing.locator(".size")).to_have_text("0")
     expect(missing).to_have_accessible_name(re.compile("All.*100.00%"))
+    page.keyboard.press("Escape")
+    expect(pressed).to_have_count(0)
+    expect(reset).to_be_hidden()
+    expect(cells.first.locator(".size")).to_have_text("3")
 
 
 def check_transition(page, output):
@@ -118,7 +134,64 @@ def check_transition(page, output):
     }""")
     assert len(set(colors)) > 2
     assert colors[-1] != colors[0]
+    fades = page.evaluate("""async () => {
+        const reset = document.querySelector('#clear');
+        const label = reset.nextElementSibling;
+        const cell = document.querySelector('.bucket');
+        const sample = () => [Number(getComputedStyle(reset).opacity),
+                              Number(getComputedStyle(label).opacity),
+                              cell.getBoundingClientRect().top];
+        async function track(button) {
+            const frames = [sample()];
+            button.click();
+            do {
+                await new Promise(requestAnimationFrame);
+                frames.push(sample());
+            } while (reset.getAnimations().length);
+            return frames;
+        }
+        return [await track(reset), await track(cell)];
+    }""")
+    for frames, end in zip(fades, [0, 1], strict=True):
+        assert frames[-1][:2] == [end, 1 - end]
+        assert any(0 < button < 1 and 0 < label < 1 for button, label, _ in frames)
+        assert len({top for _, _, top in frames}) == 1
+    # Line 4 moves up when filtering out line 3, then back down on reset.
+    motion = page.evaluate("""async () => {
+        const results = document.querySelector('#results');
+        const line = n => results.querySelector('.recordings [data-line="' + n + '"]');
+        const top = () => line(4).getBoundingClientRect().top;
+        await Promise.all(results.getAnimations({subtree:true}).map(a => a.finished));
+        const start = top();
+        document.querySelector('#clear').click();
+        const initial = top();
+        const entering = getComputedStyle(line(3)).opacity;
+        const positions = [];
+        do {
+            await new Promise(requestAnimationFrame);
+            positions.push(top());
+        } while (line(4).getAnimations().length);
+        const first = document.querySelector('.bucket');
+        first.click();
+        const leaving = results.querySelector('.leaving');
+        const inert = leaving.inert;
+        first.click();
+        first.click();
+        await Promise.all(results.getAnimations({subtree:true}).map(a => a.finished));
+        return {start, initial, entering, positions, inert, end:top()};
+    }""")
+    assert motion["initial"] == motion["start"] == motion["end"]
+    assert motion["entering"] == "0" and motion["inert"]
+    assert any(
+        motion["start"] < y < motion["positions"][-1] for y in motion["positions"]
+    )
+    expect(page.locator(".leaving")).to_have_count(0)
+    expect(page.locator("#results article")).to_have_count(2)
     page.emulate_media(reduced_motion="reduce")
+    page.locator("#clear").click()
+    assert not page.locator("#results").evaluate(
+        "r => r.getAnimations({subtree:true}).length"
+    )
 
 
 def check_recordings(page, output):
@@ -152,7 +225,23 @@ def check_recordings(page, output):
     expect(entries.first).to_contain_text(raw)
     for edit in ["Insertion", "Deletion", "Substitution"]:
         assert page.locator(f'[title="{edit}"]').count()
-    entries.first.locator(".play").click()
+    player = entries.first.locator(".media")
+    play = player.locator(".play")
+    seek = player.get_by_role("slider")
+    expect(player.locator("time")).to_have_text("0:00 / 0:10")
+    height = player.bounding_box()["height"]
+    seek.click()
+    expect(player.locator("audio")).not_to_have_attribute("src", re.compile(".+"))
+    play.click()
+    page.wait_for_function("document.querySelector('audio').currentTime > 4")
+    expect(play).to_have_accessible_name(re.compile("^Pause "))
+    assert player.bounding_box()["height"] == height
+    assert page.locator("audio[controls]").count() == 0
+    play.click()
+    expect(play).to_have_accessible_name(re.compile("^Play "))
+    seek.press("Home")
+    assert player.locator("audio").evaluate("a=>a.currentTime") == 0
+    play.click()
     page.wait_for_function("!document.querySelector('audio').paused")
     entries.nth(1).locator(".play").click()
     expect(entries.nth(1)).to_contain_text("Audio unavailable")
@@ -174,7 +263,7 @@ def check_recordings(page, output):
     cells.last.click()
     assert player.evaluate("a=>a.paused")
     expect(page.locator("#results")).to_contain_text("No matching recordings")
-    page.locator("#clear").click()
+    page.locator("#clear").tap()
     assert entries.first.get_attribute("data-line") == "1"
     cells.last.tap()
     expect(page.locator("#results")).to_contain_text("No errors")
@@ -226,7 +315,7 @@ def check_layout(page, output):
         page.locator("#jump-results").click(timeout=1500)
         expect(page.locator("#results h2")).to_be_in_viewport()
         page.get_by_role("link", name="Back to filters").click()
-        expect(page.locator("#selection")).to_be_in_viewport()
+        expect(page.locator("#jump-results")).to_be_in_viewport()
         last = page.locator(".plot").first.locator(".bucket").last
         last.tap()
         expect(last).to_have_attribute("aria-pressed", "true")
@@ -238,6 +327,13 @@ def check_layout(page, output):
         )
         if bins == 100:
             assert page.locator(".alignment").first.bounding_box()["height"] > 100
+        reset = page.get_by_role("button", name="Reset filters")
+        expect(reset).to_be_in_viewport()
+        position = last.bounding_box()
+        button = reset.bounding_box()
+        page.touchscreen.tap(button["x"] + button["width"] / 2, button["y"] + 16)
+        expect(last).to_have_attribute("aria-pressed", "false")
+        assert last.bounding_box() == position
 
 
 def check_real(page, output):
@@ -249,7 +345,7 @@ def check_real(page, output):
     assert page.evaluate(
         "[baseline.total.count,baseline.total.errors,baseline.total.words]"
     ) == [19870, 50708, 404103]
-    expect(page.locator("#overall")).to_have_text("12.55%")
+    expect(page.locator("header")).to_have_text("Mondegrin", use_inner_text=True)
     samples = page.evaluate("""async () => {
       const frame = () => new Promise(requestAnimationFrame);
       const cell = document.querySelector('.bucket[aria-disabled=false]');
