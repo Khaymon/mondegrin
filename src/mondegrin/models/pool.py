@@ -7,11 +7,9 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 
-import numpy as np
 from pydantic import NonNegativeInt, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mondegrin.audio import AudioFormat, prepare_audio
 from mondegrin.models.base import AudioModel, AudioModelInput, TextModel, TextModelInput
 from mondegrin.records import Annotations
 
@@ -60,7 +58,7 @@ class InferencePool(ExitStack):
 
     def _run(
         self,
-        prepared: dict[AudioFormat, np.ndarray],
+        audio: AudioModelInput,
         target: str,
         prediction: str,
         line: int,
@@ -70,7 +68,7 @@ class InferencePool(ExitStack):
         text_fields = {}
         cache_dir = self.settings.cache_dir
         if cache_dir is not None:
-            cache_dir = cache_dir / sha256(bytes(path.resolve())).hexdigest()
+            cache_dir = cache_dir / sha256(bytes(audio.path)).hexdigest()
         for model in self.models:
             with self._model_locks[id(model)]:
                 with self._failure_lock:
@@ -78,7 +76,6 @@ class InferencePool(ExitStack):
                         return Annotations()
                 try:
                     if isinstance(model, AudioModel):
-                        audio = AudioModelInput(samples=prepared[model.audio_format])
                         audio_fields.update(model.run(audio, cache_dir=cache_dir))
                     else:
                         text = TextModelInput(target=target, prediction=prediction)
@@ -123,15 +120,15 @@ class InferencePool(ExitStack):
         if path in self.pending or path in self.results:
             raise ValueError(f"Duplicate audio path: {path}")
         self._reserve_slot()
-        try:
-            prepared = (
-                prepare_audio(path, self.audio_formats) if self.audio_formats else {}
-            )
-        except Exception as exc:
-            self.finish()
-            raise InferenceError(line, path, exc) from exc
+        audio = AudioModelInput(path=path, formats=self.audio_formats)
+        if self.settings.cache_dir is None and self.audio_formats:
+            try:
+                audio.prepare()
+            except Exception as exc:
+                self.finish()
+                raise InferenceError(line, path, exc) from exc
         self.pending[path] = self.workers.submit(
-            self._run, prepared, target, prediction, line, path
+            self._run, audio, target, prediction, line, path
         )
 
     def finish(self, before_path: Path | None = None) -> dict[Path, Annotations]:

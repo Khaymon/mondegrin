@@ -11,9 +11,9 @@ from uuid import uuid4
 
 import numpy as np
 from boltons.fileutils import atomic_save
-from pydantic import BaseModel, ConfigDict, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from mondegrin.audio import AudioFormat
+from mondegrin.audio import AudioFormat, prepare_audio
 from mondegrin.records import AudioAnnotations, TextAnnotations
 
 
@@ -26,15 +26,25 @@ class Resource(StrEnum):
 class AudioModelInput(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    samples: np.ndarray
+    path: Path
+    formats: set[AudioFormat] = Field(default_factory=set, exclude=True)
+    prepared: dict[AudioFormat, np.ndarray] = Field(default_factory=dict, exclude=True)
 
-    @field_serializer("samples", when_used="json")
-    def serialize_samples(self, samples: np.ndarray) -> dict:
-        return {
-            "shape": samples.shape,
-            "dtype": samples.dtype.str,
-            "sha256": hashlib.sha256(np.ascontiguousarray(samples)).hexdigest(),
-        }
+    @field_validator("path")
+    @classmethod
+    def resolve_path(cls, path: Path) -> Path:
+        return path.resolve()
+
+    def prepare(self) -> None:
+        missing = self.formats - self.prepared.keys()
+        if missing:
+            self.prepared.update(prepare_audio(self.path, missing))
+
+    def samples_for(self, audio_format: AudioFormat) -> np.ndarray:
+        if audio_format not in self.prepared:
+            self.formats.add(audio_format)
+            self.prepare()
+        return self.prepared[audio_format]
 
 
 class TextModelInput(BaseModel):

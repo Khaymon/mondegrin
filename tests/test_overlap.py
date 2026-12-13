@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import numpy as np
 
+from mondegrin.audio import MONO_16K
 from mondegrin.models.base import AudioModelInput
 from mondegrin.models.overlap import OverlapDetector
 
@@ -13,7 +14,9 @@ class DetectorTests(unittest.TestCase):
         detector.session = Mock()
         detector.session.run.return_value = [np.eye(7)[classes][None]]
         return detector.run(
-            AudioModelInput(samples=np.zeros(length, dtype=np.float32))
+            AudioModelInput(
+                path="test.wav", prepared={MONO_16K: np.zeros(length, dtype=np.float32)}
+            )
         )["overlapping_speech_ratio"]
 
     def test_padding_and_window_boundaries(self):
@@ -36,7 +39,9 @@ class DetectorTests(unittest.TestCase):
         samples = np.zeros(161000, dtype=np.float32)
         samples[160000:] = 1
         self.assertEqual(
-            detector.run(AudioModelInput(samples=samples))["overlapping_speech_ratio"],
+            detector.run(
+                AudioModelInput(path="test.wav", prepared={MONO_16K: samples})
+            )["overlapping_speech_ratio"],
             1000 / 161000,
         )
 

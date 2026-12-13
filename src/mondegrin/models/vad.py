@@ -32,7 +32,7 @@ class SileroVAD(AudioModel):
         self._model = load_silero_vad(sequence=True)
 
     def annotate(self, inputs: AudioModelInput) -> dict[str, object]:
-        samples = inputs.samples
+        samples = inputs.samples_for(self.audio_format)
         segments = get_speech_timestamps_sequence(
             samples,
             self._model,

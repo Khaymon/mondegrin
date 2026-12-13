@@ -59,7 +59,7 @@ ban-relative-imports = "all"
 
 [tool.vulture]
 paths = ["src", "tests"]
-ignore_decorators = ["@field_validator", "@field_serializer", "@app.command"]
+ignore_decorators = ["@field_validator", "@app.command"]
 ignore_names = [
     "cls",                  # Pydantic validator parameter
     "model_config",         # Pydantic model configuration

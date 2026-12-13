@@ -89,7 +89,7 @@ class DNSMOS(AudioModel):
             )
 
     def annotate(self, inputs: AudioModelInput) -> dict[str, object]:
-        samples = inputs.samples
+        samples = inputs.samples_for(self.audio_format)
         if samples.ndim != 1 or not samples.size:
             raise ValueError("Expected nonempty mono audio samples")
         while len(samples) < WINDOW:

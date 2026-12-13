@@ -67,7 +67,7 @@ class InferenceTests(unittest.TestCase):
             return {MONO_16K: np.array([int(path.name)])}
 
         with (
-            patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
+            patch("mondegrin.models.base.prepare_audio", side_effect=prepare) as read,
             InferencePool(models, PoolSettings(num_workers=2, queue_size=0)) as pool,
         ):
             pool.submit(Path("1"), 1)
@@ -106,7 +106,7 @@ class InferenceTests(unittest.TestCase):
         model = fake_model(MONO_16K, Resource.CPU, frozenset(), annotate)
         with (
             patch(
-                "mondegrin.models.pool.prepare_audio",
+                "mondegrin.models.base.prepare_audio",
                 return_value={MONO_16K: np.zeros(3)},
             ) as read,
             InferencePool([model], settings) as pool,
@@ -149,7 +149,7 @@ class InferenceTests(unittest.TestCase):
             fake_model(MONO_16K, Resource.GPU, frozenset(), gpu),
         ]
         with (
-            patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
+            patch("mondegrin.models.base.prepare_audio", side_effect=prepare) as read,
             InferencePool(models, PoolSettings(num_workers=2, queue_size=2)) as pool,
         ):
             pool.submit(Path("1"), 1)
@@ -183,7 +183,7 @@ class InferenceTests(unittest.TestCase):
 
         model = fake_model(MONO_16K, Resource.CPU, frozenset(), annotate)
         with (
-            patch("mondegrin.models.pool.prepare_audio", prepare),
+            patch("mondegrin.models.base.prepare_audio", prepare),
             InferencePool([model, model]) as pool,
         ):
             for i in range(8):

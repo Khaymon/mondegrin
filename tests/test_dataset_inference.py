@@ -42,7 +42,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 ]
             )
         )
-        with patch("mondegrin.models.pool.prepare_audio") as read:
+        with patch("mondegrin.models.base.prepare_audio") as read:
             records, excluded = dataset.prepare_records(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
@@ -88,7 +88,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         )
         with (
             patch.dict(REGISTRY, {Requirement.NER_TAGGER: PairModel}),
-            patch("mondegrin.models.pool.prepare_audio") as read,
+            patch("mondegrin.models.base.prepare_audio") as read,
         ):
             records, excluded = dataset.prepare_records(
                 self.dataset, requirements=[Requirement.NER_TAGGER]
@@ -173,15 +173,22 @@ class AnalysisInferenceTests(unittest.TestCase):
             self.assertEqual(
                 (predict.call_count, PairModel.annotate.call_count), (1, 2)
             )
-            sf.write(self.dataset.with_name("clip.wav"), np.ones(32), 16000)
+            sf.write(self.dataset.with_name("clip.wav"), np.ones(64), 16000)
+            with patch("mondegrin.models.base.prepare_audio") as decode:
+                prepare()
+                decode.assert_not_called()
+            self.assertEqual(
+                (predict.call_count, PairModel.annotate.call_count), (1, 2)
+            )
+            self.dataset.write_text(self.row("May", "June"))
             prepare()
             self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (2, 2)
+                (predict.call_count, PairModel.annotate.call_count), (2, 3)
             )
             with patch.object(type(audio), "version", "2"):
                 prepare()
             self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (3, 2)
+                (predict.call_count, PairModel.annotate.call_count), (3, 3)
             )
 
     def test_earliest_failure(self):
