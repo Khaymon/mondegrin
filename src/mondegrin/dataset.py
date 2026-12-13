@@ -46,7 +46,7 @@ def prepare_records(
     with path.open(encoding="utf-8-sig") as source, ExitStack() as stack:
         pool = None
         if requirements:
-            cache = stack.enter_context(closing(ModelCache.for_dataset(path)))
+            cache = stack.enter_context(closing(ModelCache(path)))
             pool = stack.enter_context(InferencePool(build_tasks(requirements, cache)))
         total = None
         if sys.stderr.isatty() and source.seekable():

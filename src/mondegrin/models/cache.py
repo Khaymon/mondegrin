@@ -3,16 +3,14 @@
 import sqlite3
 from collections.abc import Callable
 from functools import cached_property
-from os import environ
 from pathlib import Path
 from threading import Lock
 from typing import NamedTuple
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, NonNegativeFloat, PositiveInt, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.models.base import Model
-
-BATCH_SIZE = 128
 
 CREATE_TABLE = """
     CREATE TABLE IF NOT EXISTS predictions (
@@ -45,13 +43,33 @@ class CacheKey(NamedTuple):
     settings_hash: str
 
 
+class ModelCacheSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="MONDEGRIN_CACHE_", env_ignore_empty=True
+    )
+
+    path: Path | None = None
+    timeout: NonNegativeFloat = 30
+    batch_size: PositiveInt = 128
+
+    def path_for_dataset(self, dataset: Path) -> Path:
+        if self.path is not None:
+            return self.path.expanduser()
+        return dataset.parent / ".mondegrin-cache.sqlite3"
+
+
 class ModelCache:
-    def __init__(self, path: Path):
+    def __init__(self, dataset: Path, settings: ModelCacheSettings | None = None):
+        self.settings = settings or ModelCacheSettings()
+        path = self.settings.path_for_dataset(dataset)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = Lock()
         self._pending: dict[CacheKey, str] = {}
         self._db = sqlite3.connect(
-            path, timeout=30, check_same_thread=False, isolation_level="DEFERRED"
+            path,
+            timeout=self.settings.timeout,
+            check_same_thread=False,
+            isolation_level="DEFERRED",
         )
         try:
             self._db.execute("PRAGMA journal_mode=WAL").fetchone()
@@ -59,15 +77,6 @@ class ModelCache:
         except sqlite3.Error:
             self.close()
             raise
-
-    @classmethod
-    def for_dataset(cls, path: Path) -> "ModelCache":
-        configured = environ.get("MONDEGRIN_CACHE_PATH")
-        return cls(
-            Path(configured).expanduser()
-            if configured
-            else path.parent / ".mondegrin-cache.sqlite3"
-        )
 
     def load(self, key: CacheKey) -> str | None:
         with self._lock:
@@ -79,7 +88,7 @@ class ModelCache:
     def save(self, key: CacheKey, prediction: str) -> None:
         with self._lock:
             self._pending[key] = prediction
-            if len(self._pending) >= BATCH_SIZE:
+            if len(self._pending) >= self.settings.batch_size:
                 self._flush()
 
     def _flush(self) -> None:
