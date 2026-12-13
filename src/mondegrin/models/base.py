@@ -3,7 +3,6 @@
 import hashlib
 import json
 from abc import ABC, abstractmethod
-from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
 from typing import ClassVar
@@ -11,6 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 from boltons.fileutils import atomic_save
+from pydantic import BaseModel
 
 from mondegrin.audio import AudioFormat
 from mondegrin.records import AudioAnnotations, TextAnnotations
@@ -20,6 +20,19 @@ class Resource(StrEnum):
     AUTO = "auto"
     CPU = "cpu"
     GPU = "gpu"
+
+
+class AudioModelInput(BaseModel):
+    format: AudioFormat
+    device: Resource
+    shape: tuple[int, ...]
+    dtype: str
+    sha256: str
+
+
+class TextModelInput(BaseModel):
+    target: str
+    prediction: str
 
 
 def weights_digest(path: Path) -> str:
@@ -48,14 +61,16 @@ class Model[*Inputs](ABC):
     def predictions_path(self) -> Path:
         return Path(f"{type(self).__name__}.json")
 
-    def _cached(self, directory: Path, inputs: dict, *args: *Inputs) -> dict:
+    def _cached(
+        self, directory: Path, inputs: AudioModelInput | TextModelInput, *args: *Inputs
+    ) -> dict:
         path = directory / self.predictions_path
         parameters = {
             "model": f"{type(self).__module__}.{type(self).__qualname__}",
             "version": self.version,
             "settings": self.settings,
             "fields": sorted(self.fields),
-            "inputs": inputs,
+            "inputs": inputs.model_dump(mode="json"),
         }
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
@@ -89,13 +104,13 @@ class AudioModel(Model[np.ndarray]):
             result = self.annotate(samples)
             self.validate_result(result)
             return result
-        inputs = {
-            "format": asdict(self.audio_format),
-            "device": self.device,
-            "shape": list(samples.shape),
-            "dtype": samples.dtype.str,
-            "sha256": hashlib.sha256(np.ascontiguousarray(samples)).hexdigest(),
-        }
+        inputs = AudioModelInput(
+            format=self.audio_format,
+            device=self.device,
+            shape=samples.shape,
+            dtype=samples.dtype.str,
+            sha256=hashlib.sha256(np.ascontiguousarray(samples)).hexdigest(),
+        )
         return self._cached(cache_dir, inputs, samples)
 
 
@@ -109,5 +124,5 @@ class TextModel(Model[str, str]):
             result = self.annotate(target, prediction)
             self.validate_result(result)
             return result
-        inputs = {"target": target, "prediction": prediction}
+        inputs = TextModelInput(target=target, prediction=prediction)
         return self._cached(cache_dir, inputs, target, prediction)
