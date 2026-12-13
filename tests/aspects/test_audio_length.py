@@ -44,8 +44,8 @@ class AudioLengthTests(unittest.TestCase):
                 [[r.line for r in group] for group in partition.groups.values()],
                 [[2], [1, 3], [4]],
             )
-            self.assertIn("seconds", partition.rule)
-            self.assertIn("Q(0.75) = 2.0", partition.rule)
+            self.assertEqual(partition.ranges[1].unit, "seconds")
+            self.assertEqual(partition.ranges[1].high, 2.0)
 
             records[0].audio.write_bytes(b"invalid mp3")
             with self.assertRaisesRegex(ValueError, r"1\.mp3 \(line 1\)"):

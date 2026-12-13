@@ -14,7 +14,7 @@ def compare(*groups):
         for length, errors in entries:
             line += 1
             data[label].append(record(line, length, errors))
-    return compare_partition(Partition(rule="test", groups=data), minimum=10)
+    return compare_partition(Partition(groups=data), minimum=10)
 
 
 class ComparisonTests(unittest.TestCase):

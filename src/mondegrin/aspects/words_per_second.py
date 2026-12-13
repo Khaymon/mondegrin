@@ -8,7 +8,8 @@ from mondegrin.records import Record
 class WordsPerSecond(QuantileAspect):
     type: Literal["words_per_second"] = "words_per_second"
     title = "Words per second"
-    description = "Reference words per second of audio, including pauses."
+    unit = "words/s"
+    ends = ("Slower", "Faster")
 
     def measure(self, record: Record) -> float:
         seconds = duration_seconds(record)

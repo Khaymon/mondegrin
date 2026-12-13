@@ -29,7 +29,6 @@ class Comparison(BaseModel):
 
 
 class AspectResult(BaseModel):
-    rule: str
     groups: dict[str, GroupStats]
     tests: list[Comparison]
     problems: list[str]
@@ -123,7 +122,6 @@ def compare_partition(partition: Partition, minimum: int) -> AspectResult:
             )
         )
     return AspectResult(
-        rule=partition.rule,
         groups=groups,
         tests=tests,
         problems=problems,

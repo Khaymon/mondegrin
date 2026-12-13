@@ -1,8 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
-
-from mondegrin.aspects.quantile import QuantileAspect, Quantiles
+from mondegrin.aspects.quantile import QuantileAspect
 from mondegrin.models.registry import Requirement
 from mondegrin.records import Record
 
@@ -10,8 +8,8 @@ from mondegrin.records import Record
 class OverlappingSpeechRatio(QuantileAspect):
     type: Literal["overlapping_speech_ratio"] = "overlapping_speech_ratio"
     title = "Overlapping speech ratio"
-    description = "Fraction of the full recording with at least two detected speakers active (0 to 1)."
-    quantiles: Quantiles = Field(default_factory=lambda: [0.8], min_length=1)
+    unit = "fraction"
+    ends = ("Less overlap", "More overlap")
     requirements = [Requirement.OVERLAP]
 
     def measure(self, record: Record) -> float:

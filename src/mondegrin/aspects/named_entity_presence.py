@@ -31,6 +31,5 @@ class NamedEntityPresence(Aspect):
             found = self.mentions(record)
             groups[detected if found else absent].append(record)
         return Partition(
-            rule=f"Reference mentions tagged by spaCy as any of: {labels}.",
             groups=groups,
         )

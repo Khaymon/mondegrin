@@ -29,7 +29,6 @@
   {% for aspect, result in results %}
   <section id="aspect-{{ loop.index }}">
     <h2>{{ aspect.title }}</h2>
-    <p>{{ result.rule }}</p>
     {% if aspect.type == "named_entity_presence" %}
       {% set correct, total = mention_counts(aspect, result) %}
       <p>Correct detected entity mentions: {{ correct }} / {{ total }} ({{ rate(correct / total if total else none) }})</p>
