@@ -21,15 +21,21 @@
   <noscript>Enable JavaScript to explore this report.</noscript>
   <div class="toolbar">
     <h1>Word error rate by bucket</h1>
-    <div class="legend"><span>All</span><span>Filtered</span><span>Selected</span></div>
+    <div class="legend">
+      <span>0%</span><span class="ramp"></span><span>30%+ WER</span>
+      <span class="selected-key">Selected</span>
+    </div>
   </div>
-  <div class="filters">
+  <div class="filters" id="filters">
     <span id="selection" role="status"></span>
     <div id="chips"></div>
     <button id="clear" hidden>Clear all</button>
+    <a class="jump" id="jump-results" href="#results">View errors</a>
   </div>
-  <div id="plots"></div>
-  <section id="results" aria-label="Recordings with errors"></section>
+  <div class="workspace">
+    <div id="plots" role="region" aria-label="Word error rates and recording counts"></div>
+    <section id="results" aria-label="Recordings with errors"></section>
+  </div>
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
 <script id="dataset" type="application/json">{{ data|tojson }}</script>

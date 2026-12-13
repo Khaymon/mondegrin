@@ -39,10 +39,10 @@ function interval(bucket) {
   return "\n" + (r.q0 === 0 ? "[" : "(") + bounds.join(", ") + "]" + unit;
 }
 
-function inspect(bar) {
-  tooltip.textContent = bar.getAttribute("aria-label");
+function inspect(cell) {
+  tooltip.textContent = cell.getAttribute("aria-label");
   tooltip.hidden = false;
-  const rect = bar.getBoundingClientRect();
+  const rect = cell.getBoundingClientRect();
   const x = rect.left + (rect.width - tooltip.offsetWidth) / 2;
   tooltip.style.left = Math.max(6, Math.min(x, innerWidth - tooltip.offsetWidth - 6)) + "px";
   const y = rect.top - tooltip.offsetHeight - 8;
@@ -61,69 +61,78 @@ function toggle(axis, bin) {
   refresh();
 }
 
+const matrix = document.getElementById("plots");
+let previousLabels = [];
+
 function makePlot(aspect, axis) {
+  const labels = aspect.buckets.map(spanLabel);
+  // Only share a header when the actual quantile boundaries or categories match.
+  const columns = String(labels.length);
+  if (labels.length !== previousLabels.length || labels.some((label, i) => label !== previousLabels[i])) {
+    const headings = element("div", null, "headings");
+    headings.style.setProperty("--columns", columns);
+    headings.append(element("span", "WER and clips", "row-title"));
+    for (const label of labels) headings.append(element("span", label));
+    matrix.append(headings);
+    previousLabels = labels;
+  }
   const plot = element("section", null, "plot");
-  const heading = element("h3", aspect.title);
-  const scroll = element("div", null, "scroll");
-  const graph = element("div", null, "graph");
-  graph.style.minWidth = sizes[axis] * (sizes[axis] <= 10 ? 20 : 26) + "px";
-  const ticks = ["ceiling", "middle", "zero"].map((name, i) => {
-    const tick = element("span", null, "tick " + name);
-    tick.style.top = i * 50 + "%";
-    graph.append(tick);
-    return tick;
-  });
-  const bars = aspect.buckets.map((bucket, bin) => {
-    const bar = element("button", null, "bar");
-    bar.dataset.axis = axis;
-    bar.dataset.bin = bin;
-    const empty = !baseline.plots[axis][bin].count;
-    bar.setAttribute("aria-disabled", empty);
-    bar.append(element("i"), element("i"));
-    bar.onfocus = bar.onpointerenter = () => inspect(bar);
-    bar.onblur = bar.onpointerleave = hideTooltip;
-    bar.onclick = () => {
-      if (!empty) toggle(axis, bin);
-      inspect(bar);
+  plot.style.setProperty("--columns", columns);
+  const title = element("div", null, "row-title");
+  title.append(element("h2", aspect.title));
+  if (aspect.ends.length) title.append(element("small", aspect.ends.join(" → ")));
+  plot.append(title);
+  matrix.append(plot);
+
+  return aspect.buckets.map((bucket, bin) => {
+    const cell = element("button", null, "bucket");
+    cell.dataset.axis = axis;
+    cell.dataset.bin = bin;
+    const all = baseline.plots[axis][bin];
+    cell.setAttribute("aria-disabled", !all.count);
+    const value = element("span", null, "value");
+    const size = element("span", null, "size");
+    cell.append(value, size);
+    cell.onfocus = cell.onpointerenter = () => inspect(cell);
+    cell.onblur = cell.onpointerleave = hideTooltip;
+    cell.onclick = () => {
+      if (all.count) toggle(axis, bin);
+      inspect(cell);
     };
-    graph.append(bar);
-    return bar;
+    plot.append(cell);
+    const description = aspect.title + " " + labels[bin] + interval(bucket)
+      + "\nAll    " + rate(all) + "   " + count(all.count);
+    return {cell, value, size, description};
   });
-  const captions = element("div", null, "axis");
-  captions.style.minWidth = graph.style.minWidth;
-  const labels = aspect.ends.length ? aspect.ends : aspect.buckets.map(b => b.label);
-  for (const label of labels) captions.append(element("span", label));
-  scroll.append(graph, captions);
-  plot.append(heading, scroll);
-  document.getElementById("plots").append(plot);
-  return {bars, ticks};
 }
 
 const plots = aspects.map(makePlot);
 
+// Keep the same color for the same WER across filters. Only the color saturates.
+function heatColor(fraction) {
+  if (fraction === null) return "var(--mist)";
+  const position = Math.min(4, fraction / 0.075);
+  const stop = Math.min(3, Math.floor(position));
+  return `color-mix(in srgb, var(--heat-${stop}) ${(1 - position + stop) * 100}%, var(--heat-${stop + 1}))`;
+}
+
 function drawPlots(filtered) {
-  const maximum = Math.max(...[baseline, filtered].flatMap(result =>
-    result.plots.flat().map(t => wer(t) ?? 0)));
-  const step = maximum > 1 ? 50 : maximum > 0.1 ? 5 : 1;
-  const ceiling = Math.max(1, Math.ceil(maximum * 100 / step)) * step;
-  plots.forEach(({bars, ticks}, axis) => {
-    ticks.forEach((tick, i) => { tick.textContent = ceiling * (1 - i/2) + "%"; });
-    bars.forEach((bar, bin) => {
-      const bucket = aspects[axis].buckets[bin];
-      const all = baseline.plots[axis][bin];
+  plots.forEach((cells, axis) => {
+    cells.forEach(({cell, value, size, description}, bin) => {
       const current = filtered.plots[axis][bin];
       const active = selected[axis].has(bin);
-      bar.setAttribute("aria-pressed", active);
-      bar.setAttribute("aria-label", aspects[axis].title + " " + spanLabel(bucket) + interval(bucket)
-        + "\nAll       " + rate(all) + "   " + count(all.count)
-        + "\nFiltered    " + rate(current) + "   " + count(current.count));
-      bar.children[0].style.height = (wer(all) ?? 0) * 10000 / ceiling + "%";
-      bar.children[1].style.height = (wer(current) ?? 0) * 10000 / ceiling + "%";
-      if (!current.errors) bar.dataset.state = current.count ? "0" : "—";
-      else delete bar.dataset.state;
+      cell.setAttribute("aria-pressed", active);
+      cell.setAttribute("aria-label", description + "\nFiltered    " + (current.count
+        ? rate(current) + "   " + count(current.count)
+        : "No matching recordings"));
+      cell.style.backgroundColor = heatColor(wer(current));
+      value.textContent = current.count ? (100 * wer(current)).toFixed(1) + "%" : "—";
+      size.textContent = current.count.toLocaleString("en-US");
       if (active) {
-        const chip = element("button", aspects[axis].title + " " + spanLabel(bucket) + " ×");
-        chip.onclick = () => { toggle(axis, bin); bar.focus(); };
+        const label = aspects[axis].title + " " + spanLabel(aspects[axis].buckets[bin]);
+        const chip = element("button", label + " ×");
+        chip.setAttribute("aria-label", "Remove " + label);
+        chip.onclick = () => { toggle(axis, bin); cell.focus(); };
         chips.append(chip);
       }
     });
@@ -138,7 +147,7 @@ function refresh() {
   clear.hidden = !active;
   selection.textContent = active
     ? count(result.total.count) + " · WER " + rate(result.total)
-    : "Select bars to filter recordings";
+    : "Select cells to filter recordings";
   drawPlots(result);
   showResults(rows, result.errors, result.total.count, 0);
 }
@@ -146,7 +155,7 @@ function refresh() {
 clear.onclick = () => {
   selected.forEach(s => s.clear());
   refresh();
-  document.querySelector('.bar[aria-disabled="false"]')?.focus();
+  document.querySelector('.bucket[aria-disabled="false"]')?.focus();
 };
 document.getElementById("overall").textContent = rate(baseline.total);
 document.getElementById("count").textContent = count(rows.length);
