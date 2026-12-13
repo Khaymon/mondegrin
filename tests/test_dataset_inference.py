@@ -42,7 +42,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 ]
             )
         )
-        with patch("mondegrin.models.base.prepare_audio") as read:
+        with patch("mondegrin.models.pool.prepare_audio") as read:
             records, excluded = dataset.prepare_records(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
@@ -88,7 +88,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         )
         with (
             patch.dict(REGISTRY, {Requirement.NER_TAGGER: PairModel}),
-            patch("mondegrin.models.base.prepare_audio") as read,
+            patch("mondegrin.models.pool.prepare_audio") as read,
         ):
             records, excluded = dataset.prepare_records(
                 self.dataset, requirements=[Requirement.NER_TAGGER]
@@ -174,7 +174,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 (predict.call_count, PairModel.annotate.call_count), (1, 2)
             )
             sf.write(self.dataset.with_name("clip.wav"), np.ones(64), 16000)
-            with patch("mondegrin.models.base.prepare_audio") as decode:
+            with patch("mondegrin.models.pool.prepare_audio") as decode:
                 prepare()
                 decode.assert_not_called()
             self.assertEqual(

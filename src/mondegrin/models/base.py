@@ -11,9 +11,9 @@ from uuid import uuid4
 
 import numpy as np
 from boltons.fileutils import atomic_save
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict
 
-from mondegrin.audio import AudioFormat, prepare_audio
+from mondegrin.audio import AudioFormat
 from mondegrin.records import AudioAnnotations, TextAnnotations
 
 
@@ -26,25 +26,7 @@ class Resource(StrEnum):
 class AudioModelInput(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    path: Path
-    formats: set[AudioFormat] = Field(default_factory=set, exclude=True)
-    prepared: dict[AudioFormat, np.ndarray] = Field(default_factory=dict, exclude=True)
-
-    @field_validator("path")
-    @classmethod
-    def resolve_path(cls, path: Path) -> Path:
-        return path.resolve()
-
-    def prepare(self) -> None:
-        missing = self.formats - self.prepared.keys()
-        if missing:
-            self.prepared.update(prepare_audio(self.path, missing))
-
-    def samples_for(self, audio_format: AudioFormat) -> np.ndarray:
-        if audio_format not in self.prepared:
-            self.formats.add(audio_format)
-            self.prepare()
-        return self.prepared[audio_format]
+    samples: np.ndarray
 
 
 class TextModelInput(BaseModel):
@@ -78,13 +60,12 @@ class Model[Input: BaseModel](ABC):
     def predictions_path(self) -> Path:
         return Path(f"{type(self).__name__}.json")
 
-    def cache_parameters(self, inputs: Input) -> dict:
+    def cache_parameters(self) -> dict:
         return {
             "model": f"{type(self).__module__}.{type(self).__qualname__}",
             "version": self.version,
             "settings": self.settings,
             "fields": sorted(self.fields),
-            "inputs": inputs.model_dump(mode="json"),
         }
 
     def _load_predictions(self, path: Path, parameters: dict) -> dict | None:
@@ -109,7 +90,9 @@ class Model[Input: BaseModel](ABC):
             return self._predict(inputs)
 
         path = cache_dir / self.predictions_path
-        parameters = self.cache_parameters(inputs)
+        parameters = self.cache_parameters()
+        if isinstance(inputs, TextModelInput):
+            parameters["inputs"] = inputs.model_dump()
         cached = self._load_predictions(path, parameters)
         if cached is not None:
             return cached
@@ -128,9 +111,16 @@ class AudioModel(Model[AudioModelInput]):
     device: Resource
     annotation_type = AudioAnnotations
 
-    def cache_parameters(self, inputs: AudioModelInput) -> dict:
+    def cached_predictions(self, cache_dir: Path | None) -> dict | None:
+        if cache_dir is None:
+            return None
+        return self._load_predictions(
+            cache_dir / self.predictions_path, self.cache_parameters()
+        )
+
+    def cache_parameters(self) -> dict:
         return {
-            **super().cache_parameters(inputs),
+            **super().cache_parameters(),
             "audio_format": asdict(self.audio_format),
             "device": self.device,
         }

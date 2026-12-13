@@ -7,9 +7,11 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 
+import numpy as np
 from pydantic import NonNegativeInt, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from mondegrin.audio import AudioFormat, prepare_audio
 from mondegrin.models.base import AudioModel, AudioModelInput, TextModel, TextModelInput
 from mondegrin.records import Annotations
 
@@ -45,9 +47,6 @@ class InferencePool(ExitStack):
         super().__init__()
         self.settings = settings or PoolSettings()
         self.models = tuple(models)
-        self.audio_formats = {
-            m.audio_format for m in models if isinstance(m, AudioModel)
-        }
         self._model_locks = {id(model): Lock() for model in models}
         self.workers = ThreadPoolExecutor(max_workers=self.settings.num_workers)
         self.callback(self.workers.shutdown, wait=True, cancel_futures=True)
@@ -58,7 +57,9 @@ class InferencePool(ExitStack):
 
     def _run(
         self,
-        audio: AudioModelInput,
+        prepared: dict[AudioFormat, np.ndarray],
+        cached_audio: dict[int, dict],
+        cache_dir: Path | None,
         target: str,
         prediction: str,
         line: int,
@@ -66,16 +67,17 @@ class InferencePool(ExitStack):
     ) -> Annotations:
         audio_fields = {}
         text_fields = {}
-        cache_dir = self.settings.cache_dir
-        if cache_dir is not None:
-            cache_dir = cache_dir / sha256(bytes(audio.path)).hexdigest()
         for model in self.models:
+            if id(model) in cached_audio:
+                audio_fields.update(cached_audio[id(model)])
+                continue
             with self._model_locks[id(model)]:
                 with self._failure_lock:
                     if self.failure is not None and line > self.failure.line:
                         return Annotations()
                 try:
                     if isinstance(model, AudioModel):
+                        audio = AudioModelInput(samples=prepared[model.audio_format])
                         audio_fields.update(model.run(audio, cache_dir=cache_dir))
                     else:
                         text = TextModelInput(target=target, prediction=prediction)
@@ -120,15 +122,26 @@ class InferencePool(ExitStack):
         if path in self.pending or path in self.results:
             raise ValueError(f"Duplicate audio path: {path}")
         self._reserve_slot()
-        audio = AudioModelInput(path=path, formats=self.audio_formats)
-        if self.settings.cache_dir is None and self.audio_formats:
-            try:
-                audio.prepare()
-            except Exception as exc:
-                self.finish()
-                raise InferenceError(line, path, exc) from exc
+        cache_dir = self.settings.cache_dir
+        cached_audio = {}
+        formats = set()
+        try:
+            if cache_dir is not None:
+                cache_dir = cache_dir / sha256(bytes(path.resolve())).hexdigest()
+            for model in self.models:
+                if not isinstance(model, AudioModel):
+                    continue
+                cached = model.cached_predictions(cache_dir)
+                if cached is None:
+                    formats.add(model.audio_format)
+                else:
+                    cached_audio[id(model)] = cached
+            prepared = prepare_audio(path, formats) if formats else {}
+        except Exception as exc:
+            self.finish()
+            raise InferenceError(line, path, exc) from exc
         self.pending[path] = self.workers.submit(
-            self._run, audio, target, prediction, line, path
+            self._run, prepared, cached_audio, cache_dir, target, prediction, line, path
         )
 
     def finish(self, before_path: Path | None = None) -> dict[Path, Annotations]:

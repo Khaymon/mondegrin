@@ -166,4 +166,4 @@ aspects:
 
 При изменении логики модели увеличьте её `version`. Чтобы пересчитать все предсказания, удалите каталог кеша.
 
-При прямом вызове `run()` и `annotate()` передавайте один объект из `mondegrin.models.base`. Для аудио используйте `AudioModelInput(path=audio_path)`, для текста — `TextModelInput(target=reference, prediction=prediction)`. Метод `run()` принимает необязательный аргумент `cache_dir` и проверяет результат. Метод `annotate()` выполняет вычисления без кеширования.
+При прямом вызове `run()` и `annotate()` передавайте один объект из `mondegrin.models.base`. Для аудио используйте `AudioModelInput(samples=samples)`, для текста — `TextModelInput(target=reference, prediction=prediction)`. Метод `run()` проверяет результат. Если передаёте `cache_dir` напрямую, используйте отдельный каталог для каждой записи. При работе с датасетом пул выбирает каталог по абсолютному пути записи. Метод `annotate()` выполняет вычисления без кеширования.
