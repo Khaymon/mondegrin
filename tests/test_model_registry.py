@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from helpers import audio_spec
+from helpers import fake_audio_model
 from pydantic import create_model
 
 from mondegrin.models.base import Resource
@@ -17,15 +17,16 @@ from mondegrin.models.vad import SileroVADOutput
 
 class RegistryTests(unittest.TestCase):
     def test_build_only_requested(self):
-        spec = audio_spec(SileroVADOutput, Mock())
+        model = fake_audio_model(SileroVADOutput, Mock())
         with (
-            patch.dict(REGISTRY, {Requirement.VAD: spec, Requirement.DNSMOS: Mock()}),
-            patch.object(spec.model, "__init__", return_value=None) as init,
+            patch.dict(REGISTRY, {Requirement.VAD: model}),
+            patch.object(model, "__init__", return_value=None) as init,
+            patch.object(DNSMOS, "settings_type") as settings,
         ):
             tasks = build_tasks([Requirement.VAD] * 2, Mock())
             self.assertEqual(len(tasks), 1)
             init.assert_not_called()
-            REGISTRY[Requirement.DNSMOS].task.assert_not_called()
+            settings.assert_not_called()
 
     def test_dnsmos_uses_active_provider(self):
         for providers, device in [
@@ -52,7 +53,9 @@ class RegistryTests(unittest.TestCase):
             output = create_model("InvalidOutput", **{field: (float, ...)})
             with (
                 self.subTest(field=field),
-                patch.dict(REGISTRY, {Requirement.DNSMOS: audio_spec(output, Mock())}),
+                patch.dict(
+                    REGISTRY, {Requirement.DNSMOS: fake_audio_model(output, Mock())}
+                ),
                 self.assertRaises(ValueError),
             ):
                 build_tasks([Requirement.VAD, Requirement.DNSMOS], Mock())

@@ -61,9 +61,11 @@ class NERTaggerOutput(BaseModel):
 
 class NERTagger(TextModel[NERTaggerOutput]):
     version: ClassVar[str] = "1"
+    settings_type = NERTaggerSettings
+    output_type = NERTaggerOutput
 
     def __init__(self, settings: NERTaggerSettings | None = None):
-        settings = settings or NERTaggerSettings()
+        settings = settings or self.settings_type()
         self.tagger = load_tagger(settings.model)
 
     def run(self, inputs: TextModelInput) -> NERTaggerOutput:

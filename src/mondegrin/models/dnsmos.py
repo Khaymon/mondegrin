@@ -58,10 +58,12 @@ class DNSMOSOutput(BaseModel):
 
 class DNSMOS(AudioModel[DNSMOSOutput]):
     version: ClassVar[str] = "1"
+    settings_type = DNSMOSSettings
+    output_type = DNSMOSOutput
     audio_format: ClassVar[AudioFormat] = MONO_16K
 
     def __init__(self, settings: DNSMOSSettings | None = None):
-        settings = settings or DNSMOSSettings()
+        settings = settings or self.settings_type()
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         requested_device = settings.device

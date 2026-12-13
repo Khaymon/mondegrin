@@ -23,11 +23,13 @@ class SileroVAD(AudioModel[SileroVADOutput]):
     """Detect speech in audio files using one locally loaded model."""
 
     version: ClassVar[str] = "1"
+    settings_type = SileroVADSettings
+    output_type = SileroVADOutput
     audio_format: ClassVar[AudioFormat] = MONO_16K
     device = Resource.CPU
 
     def __init__(self, settings: SileroVADSettings | None = None):
-        self.settings = settings or SileroVADSettings()
+        self.settings = settings or self.settings_type()
         self._model = load_silero_vad(sequence=True)
 
     def run(self, inputs: AudioModelInput) -> SileroVADOutput:

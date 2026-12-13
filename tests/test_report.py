@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import Mock, patch
 
-from helpers import ByLine, audio_spec
+from helpers import ByLine, fake_audio_model
 from pydantic import Field
 from rich.text import Text
 from typer.testing import CliRunner
@@ -178,7 +178,7 @@ class ReportTests(unittest.TestCase):
         )
         annotate = Mock()
         with patch.dict(
-            REGISTRY, {Requirement.DNSMOS: audio_spec(DNSMOSOutput, annotate)}
+            REGISTRY, {Requirement.DNSMOS: fake_audio_model(DNSMOSOutput, annotate)}
         ):
             annotate.return_value = {
                 "speech_quality_sig": 3.25,
@@ -199,7 +199,8 @@ class ReportTests(unittest.TestCase):
 
         annotate = Mock()
         with patch.dict(
-            REGISTRY, {Requirement.OVERLAP: audio_spec(OverlapDetectorOutput, annotate)}
+            REGISTRY,
+            {Requirement.OVERLAP: fake_audio_model(OverlapDetectorOutput, annotate)},
         ):
             self.run_cli()
             annotate.assert_not_called()

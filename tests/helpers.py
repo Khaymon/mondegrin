@@ -5,7 +5,6 @@ from typing import ClassVar, Literal
 from mondegrin.aspects import Aspect, Partition
 from mondegrin.audio import MONO_16K
 from mondegrin.models.base import AudioModel, ModelSettings
-from mondegrin.models.registry import ModelSpec
 from mondegrin.records import Record
 
 
@@ -33,17 +32,19 @@ class ByLine(Aspect):
         )
 
 
-def audio_spec(
-    output_type, predict: Callable, settings_type=ModelSettings
-) -> ModelSpec:
+def fake_audio_model(
+    output, predict: Callable, config=ModelSettings
+) -> type[AudioModel]:
     class FakeModel(AudioModel):
         version: ClassVar[str] = "1"
+        settings_type = config
+        output_type = output
         audio_format = MONO_16K
 
         def __init__(self, settings):
             self.settings = settings
 
         def run(self, inputs):
-            return output_type.model_validate(predict(inputs.samples))
+            return self.output_type.model_validate(predict(inputs.samples))
 
-    return ModelSpec(FakeModel, settings_type, output_type)
+    return FakeModel

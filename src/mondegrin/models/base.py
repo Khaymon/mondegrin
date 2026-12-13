@@ -44,6 +44,8 @@ class TextModelInput:
 
 class Model[Input, Output: BaseModel](ABC):
     version: ClassVar[str]
+    settings_type: ClassVar[type[ModelSettings]]
+    output_type: ClassVar[type[BaseModel]]
 
     @abstractmethod
     def run(self, inputs: Input) -> Output:

@@ -9,14 +9,14 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import soundfile as sf
-from helpers import audio_spec
+from helpers import fake_audio_model
 from pydantic import BaseModel, FiniteFloat
 
 from mondegrin import dataset
 from mondegrin.models.base import ModelSettings, TextModel
 from mondegrin.models.dnsmos import DNSMOSSettings
 from mondegrin.models.ner_tagger import NERTaggerOutput
-from mondegrin.models.registry import REGISTRY, ModelSpec, Requirement
+from mondegrin.models.registry import REGISTRY, Requirement
 from mondegrin.models.vad import SileroVADOutput
 
 
@@ -69,7 +69,9 @@ class AnalysisInferenceTests(unittest.TestCase):
     def test_text_model_receives_each_included_transcript_pair(self):
         worker_threads = []
 
-        class PairModel(TextModel):
+        class PairModel(TextModel[NERTaggerOutput]):
+            settings_type = ModelSettings
+            output_type = NERTaggerOutput
             version: ClassVar[str] = "1"
 
             def __init__(self, settings):
@@ -99,11 +101,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         with (
             patch.dict(
                 REGISTRY,
-                {
-                    Requirement.NER_TAGGER: ModelSpec(
-                        PairModel, ModelSettings, NERTaggerOutput
-                    )
-                },
+                {Requirement.NER_TAGGER: PairModel},
             ),
             patch("mondegrin.audio.sf.read") as read,
         ):
@@ -131,7 +129,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         predict = Mock(
             return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
         )
-        audio = audio_spec(SileroVADOutput, predict)
+        audio = fake_audio_model(SileroVADOutput, predict)
         with (
             patch.dict(REGISTRY, {Requirement.VAD: audio}),
             patch("mondegrin.models.ner_tagger.load_tagger") as load,
@@ -160,7 +158,7 @@ class AnalysisInferenceTests(unittest.TestCase):
 
     def test_cache_identity_and_lazy_initialization(self):
         predict = Mock(return_value={"speech_quality_sig": 3.5})
-        audio = audio_spec(Score, predict)
+        audio = fake_audio_model(Score, predict)
         requirements = [Requirement.DNSMOS, Requirement.NER_TAGGER]
 
         def prepare():
@@ -177,7 +175,7 @@ class AnalysisInferenceTests(unittest.TestCase):
             sf.write(self.dataset.with_name("clip.wav"), np.ones(64), 16000)
             with (
                 patch("mondegrin.audio.sf.read") as decode,
-                patch.object(audio.model, "__init__", return_value=None) as init,
+                patch.object(audio, "__init__", return_value=None) as init,
             ):
                 self.assertEqual(prepare(), initial)
                 decode.assert_not_called()
@@ -199,13 +197,13 @@ class AnalysisInferenceTests(unittest.TestCase):
             self.dataset.write_text("\n" + original)
             prepare()
             self.assertEqual((predict.call_count, load.call_count), (4, 4))
-            with patch.object(audio.model, "version", "2"):
+            with patch.object(audio, "version", "2"):
                 prepare()
             self.assertEqual((predict.call_count, load.call_count), (5, 4))
 
     def test_changed_settings_only_invalidate_the_affected_model(self):
         predict = Mock(return_value={"speech_quality_sig": 3.5})
-        audio = audio_spec(Score, predict, DNSMOSSettings)
+        audio = fake_audio_model(Score, predict, DNSMOSSettings)
         self.dataset.write_text(self.row("May", "May"))
         with (
             patch("mondegrin.models.ner_tagger.load_tagger") as load,
@@ -243,7 +241,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 raise ValueError("model failed")
             return {"speech_activity": {"total_samples": 32, "intervals": []}}
 
-        model = audio_spec(SileroVADOutput, annotate)
+        model = fake_audio_model(SileroVADOutput, annotate)
         with (
             patch.dict(REGISTRY, {Requirement.VAD: model}),
             patch.object(dataset, "_parse_row", parse_row),
@@ -259,7 +257,9 @@ class AnalysisInferenceTests(unittest.TestCase):
 
     def test_invalid_score_precedes_later_parse_error(self):
         self.dataset.write_text(self.row("one", "") + "\ninvalid")
-        model = audio_spec(Score, lambda samples: {"speech_quality_sig": float("nan")})
+        model = fake_audio_model(
+            Score, lambda samples: {"speech_quality_sig": float("nan")}
+        )
         with (
             patch.dict(REGISTRY, {Requirement.DNSMOS: model}),
             self.assertRaisesRegex(ValueError, "line 1:"),

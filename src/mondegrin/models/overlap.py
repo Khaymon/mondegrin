@@ -42,11 +42,13 @@ class OverlapDetectorOutput(BaseModel):
 
 class OverlapDetector(AudioModel[OverlapDetectorOutput]):
     version: ClassVar[str] = "1"
+    settings_type = OverlapDetectorSettings
+    output_type = OverlapDetectorOutput
     audio_format: ClassVar[AudioFormat] = MONO_16K
     device = Resource.CPU
 
     def __init__(self, settings: OverlapDetectorSettings | None = None):
-        settings = settings or OverlapDetectorSettings()
+        settings = settings or self.settings_type()
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(
