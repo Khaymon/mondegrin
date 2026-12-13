@@ -53,7 +53,7 @@ class AspectTests(unittest.TestCase):
     def test_invalid_yaml(self):
         entries = [
             (
-                "min_group_size: 1\naspects: [{type: reference_length}]",
+                "min_group_size: 10\naspects: [{type: reference_length}]",
                 "min_group_size",
             ),
             ("aspects: []", "aspects"),
