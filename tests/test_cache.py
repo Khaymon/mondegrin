@@ -73,18 +73,29 @@ class CacheTests(unittest.TestCase):
                 self.assertEqual(cache.load(key), output.model_dump_json())
             self.assertEqual(get_input.call_count, 2)
 
-    def test_concurrent_commits_are_visible_to_another_connection(self):
-        with (
-            closing(ModelCache(self.path)) as cache,
-            closing(ModelCache(self.path)) as reader,
-        ):
+    def test_concurrent_writes_commit_at_batch_boundary_and_close(self):
+        keys = [CacheKey(str(i), "vad", "1", "settings") for i in range(129)]
+        with closing(ModelCache(self.path)) as reader:
+            with closing(ModelCache(self.path)) as cache:
 
-            def write(index):
-                key = CacheKey(str(index), "vad", "1", "settings")
-                cache.save(key, str(index))
-                return reader.load(key)
+                def write(key):
+                    cache.save(key, key.row_hash)
+                    return cache.load(key)
 
-            with ThreadPoolExecutor(4) as workers:
-                self.assertEqual(
-                    list(workers.map(write, range(16))), list(map(str, range(16)))
-                )
+                with ThreadPoolExecutor(4) as workers:
+                    self.assertEqual(
+                        list(workers.map(write, keys[:127])),
+                        [key.row_hash for key in keys[:127]],
+                    )
+                self.assertIsNone(reader.load(keys[0]))
+                cache.save(keys[127], "127")
+                for key in keys[:128]:
+                    self.assertEqual(reader.load(key), key.row_hash)
+
+                cache.save(keys[128], "128")
+                cache.save(keys[0], "updated")
+                self.assertEqual(cache.load(keys[0]), "updated")
+                self.assertEqual(reader.load(keys[0]), "0")
+                self.assertIsNone(reader.load(keys[128]))
+            self.assertEqual(reader.load(keys[0]), "updated")
+            self.assertEqual(reader.load(keys[128]), "128")

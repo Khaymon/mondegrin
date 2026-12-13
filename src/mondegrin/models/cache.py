@@ -12,6 +12,8 @@ from pydantic import BaseModel, ValidationError
 
 from mondegrin.models.base import Model
 
+BATCH_SIZE = 128
+
 CREATE_TABLE = """
     CREATE TABLE IF NOT EXISTS predictions (
         row_hash TEXT NOT NULL,
@@ -47,8 +49,9 @@ class ModelCache:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = Lock()
+        self._pending: dict[CacheKey, str] = {}
         self._db = sqlite3.connect(
-            path, timeout=30, check_same_thread=False, autocommit=True
+            path, timeout=30, check_same_thread=False, isolation_level="DEFERRED"
         )
         try:
             self._db.execute("PRAGMA journal_mode=WAL").fetchone()
@@ -68,15 +71,34 @@ class ModelCache:
 
     def load(self, key: CacheKey) -> str | None:
         with self._lock:
+            if key in self._pending:
+                return self._pending[key]
             row = self._db.execute(SELECT_PREDICTION, key).fetchone()
         return row[0] if row else None
 
     def save(self, key: CacheKey, prediction: str) -> None:
         with self._lock:
-            self._db.execute(UPSERT_PREDICTION, (*key, prediction))
+            self._pending[key] = prediction
+            if len(self._pending) >= BATCH_SIZE:
+                self._flush()
+
+    def _flush(self) -> None:
+        # Keep the SQLite writer lock confined to the batch, outside inference.
+        if not self._pending:
+            return
+        with self._db:
+            self._db.executemany(
+                UPSERT_PREDICTION,
+                ((*key, value) for key, value in self._pending.items()),
+            )
+        self._pending.clear()
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            try:
+                self._flush()
+            finally:
+                self._db.close()
 
 
 class CachedModelWrapper[Input, Output: BaseModel]:
