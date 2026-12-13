@@ -5,11 +5,11 @@ from typing import ClassVar
 
 import numpy as np
 import onnxruntime as ort
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, Field, FiniteFloat, field_validator
+from pydantic_settings import SettingsConfigDict
 
 from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.base import AudioModel, AudioModelInput, Resource, weights_digest
+from mondegrin.models.base import AudioModel, AudioModelInput, ONNXSettings, Resource
 
 WINDOW = 10 * MONO_16K.rate
 FRAME_STEP = 270
@@ -18,7 +18,7 @@ FIRST_BOUNDARY = 495 + FRAME_STEP // 2
 FRAME_COUNT = 1 + (WINDOW - 991) // FRAME_STEP
 
 
-class OverlapDetectorSettings(BaseSettings):
+class OverlapDetectorSettings(ONNXSettings):
     model_config = SettingsConfigDict(
         env_prefix="MONDEGRIN_OVERLAP_", populate_by_name=True
     )
@@ -36,25 +36,24 @@ class OverlapDetectorSettings(BaseSettings):
         return model
 
 
-class OverlapDetector(AudioModel):
+class OverlapDetectorOutput(BaseModel):
+    overlapping_speech_ratio: FiniteFloat = Field(ge=0, le=1)
+
+
+class OverlapDetector(AudioModel[OverlapDetectorOutput]):
     version: ClassVar[str] = "1"
     audio_format: ClassVar[AudioFormat] = MONO_16K
     device = Resource.CPU
-    fields: ClassVar[frozenset[str]] = frozenset({"overlapping_speech_ratio"})
 
     def __init__(self, settings: OverlapDetectorSettings | None = None):
         settings = settings or OverlapDetectorSettings()
-        self.settings = {
-            "path": str(settings.model_path.resolve()),
-            "weights": weights_digest(settings.model_path),
-        }
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(
             str(settings.model_path), options, providers=["CPUExecutionProvider"]
         )
 
-    def annotate(self, inputs: AudioModelInput) -> dict[str, object]:
+    def run(self, inputs: AudioModelInput) -> OverlapDetectorOutput:
         samples = inputs.samples
         if samples.ndim != 1 or not samples.size:
             raise ValueError("Expected nonempty mono audio samples")
@@ -71,4 +70,4 @@ class OverlapDetector(AudioModel):
             ends = np.minimum(boundaries, len(chunk))
             widths = np.diff(ends, prepend=0, append=len(chunk))
             overlap += int(widths[pairs].sum())
-        return {"overlapping_speech_ratio": overlap / len(samples)}
+        return OverlapDetectorOutput(overlapping_speech_ratio=overlap / len(samples))

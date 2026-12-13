@@ -14,7 +14,7 @@ class DetectorTests(unittest.TestCase):
         detector.session.run.return_value = [np.eye(7)[classes][None]]
         return detector.run(
             AudioModelInput(samples=np.zeros(length, dtype=np.float32))
-        )["overlapping_speech_ratio"]
+        ).overlapping_speech_ratio
 
     def test_padding_and_window_boundaries(self):
         for label in range(7):
@@ -36,7 +36,7 @@ class DetectorTests(unittest.TestCase):
         samples = np.zeros(161000, dtype=np.float32)
         samples[160000:] = 1
         self.assertEqual(
-            detector.run(AudioModelInput(samples=samples))["overlapping_speech_ratio"],
+            detector.run(AudioModelInput(samples=samples)).overlapping_speech_ratio,
             1000 / 161000,
         )
 

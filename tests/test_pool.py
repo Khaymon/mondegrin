@@ -7,27 +7,29 @@ from threading import Barrier, Event, Lock
 from unittest.mock import patch
 
 import numpy as np
-from helpers import fake_model
+from helpers import record
+from pydantic import BaseModel
 
 from mondegrin.audio import MONO_16K
-from mondegrin.models.base import Resource
-from mondegrin.models.pool import InferencePool, PoolSettings
+from mondegrin.models.pool import InferencePool, InferenceTask, PoolSettings
+
+
+class EmptyOutput(BaseModel):
+    pass
+
+
+def task(predict):
+    def run(_record, audio):
+        return EmptyOutput(**predict(audio.samples(MONO_16K)))
+
+    return InferenceTask("audio", run)
+
+
+def row(path, line):
+    return record(line, 1).model_copy(update={"audio": path})
 
 
 class InferenceTests(unittest.TestCase):
-    def test_dataset_cache_directory(self):
-        dataset = Path("data/records.jsonl")
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertIsNone(PoolSettings().cache_dir)
-            self.assertEqual(
-                PoolSettings.for_dataset(dataset).cache_dir,
-                dataset.parent / ".mondegrin-cache",
-            )
-            os.environ["MONDEGRIN_POOL_CACHE_DIR"] = "custom"
-            self.assertEqual(
-                PoolSettings.for_dataset(dataset).cache_dir, Path("custom")
-            )
-
     def test_pool_settings(self):
         with patch.dict(
             os.environ,
@@ -59,25 +61,25 @@ class InferenceTests(unittest.TestCase):
             return {}
 
         models = [
-            fake_model(MONO_16K, Resource.CPU, frozenset(), first),
-            fake_model(MONO_16K, Resource.CPU, frozenset(), second),
+            task(first),
+            task(second),
         ]
 
-        def prepare(path, formats):
-            return {MONO_16K: np.array([int(path.name)])}
+        def prepare(path, **_kwargs):
+            return np.array([[int(path.name)]]), 16000
 
         with (
-            patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
+            patch("mondegrin.audio.sf.read", side_effect=prepare) as read,
             InferencePool(models, PoolSettings(num_workers=2, queue_size=0)) as pool,
         ):
-            pool.submit(Path("1"), 1)
+            pool.submit(row(Path("1"), 1))
             self.assertTrue(second_model_started.wait(5))
             with self.assertRaisesRegex(ValueError, "Duplicate audio path"):
-                pool.submit(Path("1"), 2)
-            pool.submit(Path("2"), 3)
+                pool.submit(row(Path("1"), 2))
+            pool.submit(row(Path("2"), 3))
             pool.finish()
             with self.assertRaisesRegex(ValueError, "Duplicate audio path"):
-                pool.submit(Path("1"), 4)
+                pool.submit(row(Path("1"), 4))
             self.assertEqual(set(pool.finish()), {Path("1"), Path("2")})
         self.assertEqual(read.call_count, 2)
         self.assertEqual(len(seen["second"]), 2)
@@ -101,22 +103,22 @@ class InferenceTests(unittest.TestCase):
 
         def submit_next():
             started.set()
-            pool.submit(Path("next"), capacity + 1)
+            pool.submit(row(Path("next"), capacity + 1))
 
-        model = fake_model(MONO_16K, Resource.CPU, frozenset(), annotate)
+        model = task(annotate)
         with (
             patch(
-                "mondegrin.models.pool.prepare_audio",
-                return_value={MONO_16K: np.zeros(3)},
+                "mondegrin.audio.sf.read",
+                return_value=(np.zeros((3, 1)), 16000),
             ) as read,
             InferencePool([model], settings) as pool,
             ThreadPoolExecutor(1) as producer,
         ):
             for i in range(1, capacity + 1):
-                pool.submit(Path(str(i)), i)
+                pool.submit(row(Path(str(i)), i))
             future = producer.submit(submit_next)
             self.assertTrue(started.wait(5))
-            self.assertEqual(read.call_count, capacity)
+            self.assertEqual(len(pool.pending), capacity)
             self.assertFalse(future.done())
             release.set()
             future.result(5)
@@ -141,28 +143,28 @@ class InferenceTests(unittest.TestCase):
             self.assertTrue(later_failed.wait(5))
             raise ValueError("earliest failure")
 
-        def prepare(path, formats):
-            return {MONO_16K: np.array([int(path.name)])}
+        def prepare(path, **_kwargs):
+            return np.array([[int(path.name)]]), 16000
 
         models = [
-            fake_model(MONO_16K, Resource.CPU, frozenset(), cpu),
-            fake_model(MONO_16K, Resource.GPU, frozenset(), gpu),
+            task(cpu),
+            task(gpu),
         ]
         with (
-            patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
+            patch("mondegrin.audio.sf.read", side_effect=prepare) as read,
             InferencePool(models, PoolSettings(num_workers=2, queue_size=2)) as pool,
         ):
-            pool.submit(Path("1"), 1)
+            pool.submit(row(Path("1"), 1))
             self.assertTrue(first_on_gpu.wait(5))
             for i in range(2, 5):
-                pool.submit(Path(str(i)), i)
+                pool.submit(row(Path(str(i)), i))
             pool.pending[Path("2")].add_done_callback(lambda _: later_failed.set())
             queued.set()
             self.assertTrue(later_failed.wait(5))
             with self.assertRaisesRegex(ValueError, "earliest failure") as error:
-                pool.submit(Path("5"), 5)
+                pool.submit(row(Path("5"), 5))
             self.assertEqual(error.exception.line, 1)
-            self.assertEqual(read.call_count, 4)
+            self.assertEqual(read.call_count, 2)
         self.assertEqual(cpu_lines, [1, 2])
         self.assertEqual(gpu_lines, [1])
 
@@ -170,24 +172,20 @@ class InferenceTests(unittest.TestCase):
         refs, calls = [], []
         active = Lock()
 
-        def prepare(path, formats):
-            samples = np.zeros(3)
-            refs.append(weakref.ref(samples))
-            return {MONO_16K: samples}
-
         def annotate(samples):
+            refs.append(weakref.ref(samples))
             self.assertTrue(active.acquire(blocking=False))
             calls.append(1)
             active.release()
             return {}
 
-        model = fake_model(MONO_16K, Resource.CPU, frozenset(), annotate)
+        model = task(annotate)
         with (
-            patch("mondegrin.models.pool.prepare_audio", prepare),
+            patch("mondegrin.audio.sf.read", return_value=(np.zeros((3, 1)), 16000)),
             InferencePool([model, model]) as pool,
         ):
-            for i in range(8):
-                pool.submit(Path(str(i)), i)
+            for i in range(1, 9):
+                pool.submit(row(Path(str(i)), i))
             pool.finish()
             self.assertEqual(len(calls), 16)
             self.assertTrue(all(ref() is None for ref in refs[:-1]))

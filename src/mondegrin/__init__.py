@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Annotated
@@ -56,7 +57,7 @@ def analyze(
             tmp = Path(f.name)
             f.write(page)
         tmp.replace(report_path)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, sqlite3.Error) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from exc
     finally:

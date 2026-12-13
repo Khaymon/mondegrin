@@ -4,14 +4,15 @@ import json
 import sys
 import wave
 from collections.abc import Collection
-from contextlib import nullcontext
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 from tqdm import tqdm
 
 from mondegrin.alignment import align, words
-from mondegrin.models.pool import InferenceError, InferencePool, PoolSettings
-from mondegrin.models.registry import Requirement, build_models
+from mondegrin.models.cache import ModelCache
+from mondegrin.models.pool import InferenceError, InferencePool
+from mondegrin.models.registry import Requirement, build_tasks
 from mondegrin.records import Record
 
 
@@ -39,16 +40,14 @@ def prepare_records(
     path: Path, *, requirements: Collection[Requirement] = ()
 ) -> tuple[list[Record], int]:
     """Prepare scored records with requested model annotations and return the excluded row count."""
-    models = build_models(requirements)
     records: list[Record] = []
     seen_paths: set[Path] = set()
     excluded = 0
-    with (
-        path.open(encoding="utf-8-sig") as source,
-        InferencePool(models, PoolSettings.for_dataset(path))
-        if models
-        else nullcontext() as pool,
-    ):
+    with path.open(encoding="utf-8-sig") as source, ExitStack() as stack:
+        pool = None
+        if requirements:
+            cache = stack.enter_context(closing(ModelCache.for_dataset(path)))
+            pool = stack.enter_context(InferencePool(build_tasks(requirements, cache)))
         total = None
         if sys.stderr.isatty() and source.seekable():
             total = sum(1 for _ in source)
@@ -85,7 +84,7 @@ def prepare_records(
                         pool.finish()
                     raise ValueError(f"{path}, line {line}: {exc}") from exc
                 if pool:
-                    pool.submit(audio, line, reference, prediction)
+                    pool.submit(record)
                 records.append(record)
             annotations = pool.finish() if pool else {}
         except InferenceError as exc:

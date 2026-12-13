@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,12 +9,19 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import soundfile as sf
-from helpers import fake_model
+from helpers import audio_spec
+from pydantic import BaseModel, FiniteFloat
 
 from mondegrin import dataset
-from mondegrin.audio import MONO_16K
-from mondegrin.models.base import Resource, TextModel
-from mondegrin.models.registry import REGISTRY, Requirement
+from mondegrin.models.base import ModelSettings, TextModel
+from mondegrin.models.dnsmos import DNSMOSSettings
+from mondegrin.models.ner_tagger import NERTaggerOutput
+from mondegrin.models.registry import REGISTRY, ModelSpec, Requirement
+from mondegrin.models.vad import SileroVADOutput
+
+
+class Score(BaseModel):
+    speech_quality_sig: FiniteFloat
 
 
 class AnalysisInferenceTests(unittest.TestCase):
@@ -42,7 +50,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 ]
             )
         )
-        with patch("mondegrin.models.pool.prepare_audio") as read:
+        with patch("mondegrin.audio.sf.read") as read:
             records, excluded = dataset.prepare_records(self.dataset)
             read.assert_not_called()
         self.assertEqual(excluded, 1)
@@ -63,19 +71,21 @@ class AnalysisInferenceTests(unittest.TestCase):
 
         class PairModel(TextModel):
             version: ClassVar[str] = "1"
-            fields: ClassVar[frozenset[str]] = frozenset({"tag_mentions"})
 
-            def annotate(self, inputs):
+            def __init__(self, settings):
+                self.settings = settings
+
+            def run(self, inputs):
                 worker_threads.append(get_ident())
-                return {
-                    "tag_mentions": [
+                return NERTaggerOutput(
+                    tag_mentions=[
                         {
                             "label": "PERSON",
-                            "text": inputs.target,
-                            "correct": inputs.target == inputs.prediction,
+                            "text": inputs.reference,
+                            "correct": inputs.reference == inputs.prediction,
                         }
                     ]
-                }
+                )
 
         self.dataset.write_text(
             "\n".join(
@@ -87,8 +97,15 @@ class AnalysisInferenceTests(unittest.TestCase):
             )
         )
         with (
-            patch.dict(REGISTRY, {Requirement.NER_TAGGER: PairModel}),
-            patch("mondegrin.models.pool.prepare_audio") as read,
+            patch.dict(
+                REGISTRY,
+                {
+                    Requirement.NER_TAGGER: ModelSpec(
+                        PairModel, ModelSettings, NERTaggerOutput
+                    )
+                },
+            ),
+            patch("mondegrin.audio.sf.read") as read,
         ):
             records, excluded = dataset.prepare_records(
                 self.dataset, requirements=[Requirement.NER_TAGGER]
@@ -114,11 +131,9 @@ class AnalysisInferenceTests(unittest.TestCase):
         predict = Mock(
             return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
         )
-        audio = fake_model(
-            MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
-        )
+        audio = audio_spec(SileroVADOutput, predict)
         with (
-            patch.dict(REGISTRY, {Requirement.VAD: lambda: audio}),
+            patch.dict(REGISTRY, {Requirement.VAD: audio}),
             patch("mondegrin.models.ner_tagger.load_tagger") as load,
         ):
             load.return_value.return_value.ents = [
@@ -143,53 +158,69 @@ class AnalysisInferenceTests(unittest.TestCase):
             records,
         )
 
-    def test_cached_audio_and_text_invalidate_independently(self):
+    def test_cache_identity_and_lazy_initialization(self):
         predict = Mock(return_value={"speech_quality_sig": 3.5})
-        audio = fake_model(
-            MONO_16K, Resource.CPU, frozenset({"speech_quality_sig"}), predict
-        )
-
-        class PairModel(TextModel):
-            version: ClassVar[str] = "1"
-            fields: ClassVar[frozenset[str]] = frozenset({"tag_mentions"})
-            annotate = Mock(return_value={"tag_mentions": []})
+        audio = audio_spec(Score, predict)
+        requirements = [Requirement.DNSMOS, Requirement.NER_TAGGER]
 
         def prepare():
-            return dataset.prepare_records(
-                self.dataset, requirements=[Requirement.DNSMOS, Requirement.NER_TAGGER]
-            )
+            return dataset.prepare_records(self.dataset, requirements=requirements)
 
-        self.dataset.write_text(self.row("May", "May", "clip.wav"))
-        with patch.dict(
-            REGISTRY,
-            {Requirement.DNSMOS: lambda: audio, Requirement.NER_TAGGER: PairModel},
+        original = self.row("May", "May", "clip.wav")
+        self.dataset.write_text(original)
+        with (
+            patch.dict(REGISTRY, {Requirement.DNSMOS: audio}),
+            patch("mondegrin.models.ner_tagger.load_tagger") as load,
         ):
-            self.assertEqual(prepare(), prepare())
-            self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (1, 1)
-            )
-            self.dataset.write_text(self.row("May", "June", "clip.wav"))
-            prepare()
-            self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (1, 2)
-            )
+            load.return_value.return_value.ents = []
+            initial = prepare()
             sf.write(self.dataset.with_name("clip.wav"), np.ones(64), 16000)
-            with patch("mondegrin.models.pool.prepare_audio") as decode:
-                prepare()
+            with (
+                patch("mondegrin.audio.sf.read") as decode,
+                patch.object(audio.model, "__init__", return_value=None) as init,
+            ):
+                self.assertEqual(prepare(), initial)
                 decode.assert_not_called()
-            self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (1, 2)
-            )
-            self.dataset.write_text(self.row("May", "June"))
-            prepare()
-            self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (2, 3)
-            )
-            with patch.object(type(audio), "version", "2"):
+                init.assert_not_called()
+            self.assertEqual((predict.call_count, load.call_count), (1, 1))
+
+            for count, row in enumerate(
+                [
+                    self.row("May", "June", "clip.wav"),
+                    self.row("June", "May", "clip.wav"),
+                    self.row("May", "May"),
+                ],
+                2,
+            ):
+                self.dataset.write_text(row)
                 prepare()
-            self.assertEqual(
-                (predict.call_count, PairModel.annotate.call_count), (3, 3)
-            )
+                self.assertEqual((predict.call_count, load.call_count), (count, count))
+
+            self.dataset.write_text("\n" + original)
+            prepare()
+            self.assertEqual((predict.call_count, load.call_count), (4, 4))
+            with patch.object(audio.model, "version", "2"):
+                prepare()
+            self.assertEqual((predict.call_count, load.call_count), (5, 4))
+
+    def test_changed_settings_only_invalidate_the_affected_model(self):
+        predict = Mock(return_value={"speech_quality_sig": 3.5})
+        audio = audio_spec(Score, predict, DNSMOSSettings)
+        self.dataset.write_text(self.row("May", "May"))
+        with (
+            patch("mondegrin.models.ner_tagger.load_tagger") as load,
+            patch.dict(REGISTRY, {Requirement.DNSMOS: audio}),
+            patch.dict(os.environ, MONDEGRIN_DNSMOS_MODEL_PATH=__file__),
+        ):
+            load.return_value.return_value.ents = []
+            for device in ("cpu", "gpu", "cpu"):
+                os.environ["MONDEGRIN_DNSMOS_DEVICE"] = device
+                dataset.prepare_records(
+                    self.dataset,
+                    requirements=[Requirement.DNSMOS, Requirement.NER_TAGGER],
+                )
+        self.assertEqual(predict.call_count, 2)
+        load.assert_called_once()
 
     def test_earliest_failure(self):
         for model_fails in (False, True):
@@ -210,13 +241,11 @@ class AnalysisInferenceTests(unittest.TestCase):
             self.assertTrue(release.wait(5))
             if model_fails:
                 raise ValueError("model failed")
-            return {"speech_activity": None}
+            return {"speech_activity": {"total_samples": 32, "intervals": []}}
 
-        model = fake_model(
-            MONO_16K, Resource.CPU, frozenset({"speech_activity"}), annotate
-        )
+        model = audio_spec(SileroVADOutput, annotate)
         with (
-            patch.dict(REGISTRY, {Requirement.VAD: lambda: model}),
+            patch.dict(REGISTRY, {Requirement.VAD: model}),
             patch.object(dataset, "_parse_row", parse_row),
             self.assertRaises(ValueError) as error,
         ):
@@ -230,14 +259,9 @@ class AnalysisInferenceTests(unittest.TestCase):
 
     def test_invalid_score_precedes_later_parse_error(self):
         self.dataset.write_text(self.row("one", "") + "\ninvalid")
-        model = fake_model(
-            MONO_16K,
-            Resource.CPU,
-            frozenset({"speech_quality_sig"}),
-            lambda samples: {"speech_quality_sig": float("nan")},
-        )
+        model = audio_spec(Score, lambda samples: {"speech_quality_sig": float("nan")})
         with (
-            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
+            patch.dict(REGISTRY, {Requirement.DNSMOS: model}),
             self.assertRaisesRegex(ValueError, "line 1:"),
         ):
             dataset.prepare_records(self.dataset, requirements=[Requirement.DNSMOS])

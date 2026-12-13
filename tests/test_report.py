@@ -8,9 +8,9 @@ import wave
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from helpers import ByLine
+from helpers import ByLine, audio_spec
 from pydantic import Field
 from rich.text import Text
 from typer.testing import CliRunner
@@ -18,10 +18,9 @@ from typer.testing import CliRunner
 from mondegrin import app
 from mondegrin.aspects import NonSpeechRatio, ReferenceLength
 from mondegrin.config import AnalysisConfig
-from mondegrin.models.base import Resource
-from mondegrin.models.dnsmos import DNSMOS
+from mondegrin.models.dnsmos import DNSMOSOutput
 from mondegrin.models.registry import REGISTRY, Requirement
-from mondegrin.models.vad import SileroVAD
+from mondegrin.models.vad import SileroVAD, SileroVADOutput
 from mondegrin.records import SpeechActivity
 
 
@@ -148,13 +147,13 @@ class ReportTests(unittest.TestCase):
     def test_selected_aspects_share_prepared_speech_activity(self):
         with (
             patch("mondegrin.models.vad.load_silero_vad") as vad,
-            patch.object(SileroVAD, "annotate") as annotate,
+            patch.object(SileroVAD, "run") as annotate,
         ):
             self.run_cli()
             vad.assert_not_called()
-            annotate.return_value = {
-                "speech_activity": SpeechActivity(total_samples=10, intervals=[(1, 5)])
-            }
+            annotate.return_value = SileroVADOutput(
+                speech_activity=SpeechActivity(total_samples=10, intervals=[(1, 5)])
+            )
             with (
                 patch("mondegrin.AnalysisConfig", ByLineConfig),
                 patch.object(ByLine, "requirements", [Requirement.VAD]),
@@ -164,7 +163,6 @@ class ReportTests(unittest.TestCase):
                     ["non_speech_ratio", "by_line"],
                 ):
                     with self.subTest(names=names):
-                        vad.reset_mock()
                         self.cfg.write_text(
                             json.dumps({"aspects": [{"type": name} for name in names]})
                         )
@@ -178,11 +176,9 @@ class ReportTests(unittest.TestCase):
         self.cfg.write_text(
             "aspects: [{type: background_noise}, {type: speech_quality}, {type: overall_quality}]"
         )
-        model = object.__new__(DNSMOS)
-        model.device = Resource.CPU
-        with (
-            patch.dict(REGISTRY, {Requirement.DNSMOS: lambda: model}),
-            patch.object(model, "annotate") as annotate,
+        annotate = Mock()
+        with patch.dict(
+            REGISTRY, {Requirement.DNSMOS: audio_spec(DNSMOSOutput, annotate)}
         ):
             annotate.return_value = {
                 "speech_quality_sig": 3.25,
@@ -199,12 +195,11 @@ class ReportTests(unittest.TestCase):
         self.assertIn("12 errors / 54 reference words", html)
 
     def test_overlapping_speech_report(self):
-        from mondegrin.models.overlap import OverlapDetector
+        from mondegrin.models.overlap import OverlapDetectorOutput
 
-        model = object.__new__(OverlapDetector)
-        with (
-            patch.dict(REGISTRY, {Requirement.OVERLAP: lambda: model}),
-            patch.object(model, "annotate") as annotate,
+        annotate = Mock()
+        with patch.dict(
+            REGISTRY, {Requirement.OVERLAP: audio_spec(OverlapDetectorOutput, annotate)}
         ):
             self.run_cli()
             annotate.assert_not_called()

@@ -5,11 +5,11 @@ from typing import ClassVar
 
 import numpy as np
 import onnxruntime as ort
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, Field, FiniteFloat, field_validator
+from pydantic_settings import SettingsConfigDict
 
 from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.base import AudioModel, AudioModelInput, Resource, weights_digest
+from mondegrin.models.base import AudioModel, AudioModelInput, ONNXSettings, Resource
 
 WINDOW = 144_160
 GPU_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -28,7 +28,7 @@ def _hop_count(sample_count: int) -> int:
     return int(sample_count // MONO_16K.rate - 9.01) + 1
 
 
-class DNSMOSSettings(BaseSettings):
+class DNSMOSSettings(ONNXSettings):
     model_config = SettingsConfigDict(
         env_prefix="MONDEGRIN_DNSMOS_", populate_by_name=True
     )
@@ -50,20 +50,18 @@ class DNSMOSSettings(BaseSettings):
         return value.lower() if isinstance(value, str) else value
 
 
-class DNSMOS(AudioModel):
+class DNSMOSOutput(BaseModel):
+    speech_quality_sig: FiniteFloat
+    background_noise_bak: FiniteFloat
+    overall_quality_ovrl: FiniteFloat
+
+
+class DNSMOS(AudioModel[DNSMOSOutput]):
     version: ClassVar[str] = "1"
     audio_format: ClassVar[AudioFormat] = MONO_16K
-    fields: ClassVar[frozenset[str]] = frozenset(
-        {"speech_quality_sig", "background_noise_bak", "overall_quality_ovrl"}
-    )
 
     def __init__(self, settings: DNSMOSSettings | None = None):
         settings = settings or DNSMOSSettings()
-        self.settings = {
-            "path": str(settings.model_path.resolve()),
-            "weights": weights_digest(settings.model_path),
-            "device": settings.device,
-        }
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         requested_device = settings.device
@@ -88,7 +86,7 @@ class DNSMOS(AudioModel):
                 "ONNX Runtime GPU in a separate environment (see README)."
             )
 
-    def annotate(self, inputs: AudioModelInput) -> dict[str, object]:
+    def run(self, inputs: AudioModelInput) -> DNSMOSOutput:
         samples = inputs.samples
         if samples.ndim != 1 or not samples.size:
             raise ValueError("Expected nonempty mono audio samples")
@@ -98,11 +96,11 @@ class DNSMOS(AudioModel):
         hops = _hop_count(len(samples))
         windows = [self._score_window(samples, hop) for hop in range(hops)]
         sig, bak, ovrl = zip(*windows, strict=True)
-        return {
-            "speech_quality_sig": sum(sig) / hops,
-            "background_noise_bak": sum(bak) / hops,
-            "overall_quality_ovrl": sum(ovrl) / hops,
-        }
+        return DNSMOSOutput(
+            speech_quality_sig=sum(sig) / hops,
+            background_noise_bak=sum(bak) / hops,
+            overall_quality_ovrl=sum(ovrl) / hops,
+        )
 
     def _score_window(
         self, samples: np.ndarray, hop: int

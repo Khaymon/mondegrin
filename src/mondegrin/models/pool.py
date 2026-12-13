@@ -1,19 +1,24 @@
 """Bounded queue for concurrent audio and transcript inference."""
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack
-from hashlib import sha256
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 
-import numpy as np
-from pydantic import NonNegativeInt, PositiveInt
+from pydantic import BaseModel, NonNegativeInt, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mondegrin.audio import AudioFormat, prepare_audio
-from mondegrin.models.base import AudioModel, AudioModelInput, TextModel, TextModelInput
-from mondegrin.records import Annotations
+from mondegrin.audio import AudioRecording
+from mondegrin.records import Annotations, Record
+
+
+@dataclass(frozen=True, slots=True)
+class InferenceTask:
+    group: Literal["audio", "text"]
+    run: Callable[[Record, AudioRecording], BaseModel]
 
 
 class PoolSettings(BaseSettings):
@@ -21,14 +26,6 @@ class PoolSettings(BaseSettings):
 
     queue_size: NonNegativeInt = 2
     num_workers: PositiveInt = 2
-    cache_dir: Path | None = None
-
-    @classmethod
-    def for_dataset(cls, path: Path) -> "PoolSettings":
-        settings = cls()
-        if settings.cache_dir is None:
-            settings.cache_dir = path.parent / ".mondegrin-cache"
-        return settings
 
 
 class InferenceError(ValueError):
@@ -41,13 +38,13 @@ class InferenceError(ValueError):
 class InferencePool(ExitStack):
     def __init__(
         self,
-        models: Collection[AudioModel | TextModel],
+        tasks: Collection[InferenceTask],
         settings: PoolSettings | None = None,
     ):
         super().__init__()
         self.settings = settings or PoolSettings()
-        self.models = tuple(models)
-        self._model_locks = {id(model): Lock() for model in models}
+        self.tasks = tuple(tasks)
+        self._model_locks = {id(task): Lock() for task in self.tasks}
         self.workers = ThreadPoolExecutor(max_workers=self.settings.num_workers)
         self.callback(self.workers.shutdown, wait=True, cancel_futures=True)
         self.pending: dict[Path, Future[Annotations]] = {}
@@ -55,40 +52,24 @@ class InferencePool(ExitStack):
         self.failure: InferenceError | None = None
         self._failure_lock = Lock()
 
-    def _run(
-        self,
-        prepared: dict[AudioFormat, np.ndarray],
-        cached_audio: dict[int, dict],
-        cache_dir: Path | None,
-        target: str,
-        prediction: str,
-        line: int,
-        path: Path,
-    ) -> Annotations:
-        audio_fields = {}
-        text_fields = {}
-        for model in self.models:
-            if id(model) in cached_audio:
-                audio_fields.update(cached_audio[id(model)])
-                continue
-            with self._model_locks[id(model)]:
+    def _run(self, record: Record) -> Annotations:
+        audio = AudioRecording(record.audio)
+        fields = {"audio": {}, "text": {}}
+        for task in self.tasks:
+            with self._model_locks[id(task)]:
                 with self._failure_lock:
-                    if self.failure is not None and line > self.failure.line:
+                    if self.failure is not None and record.line > self.failure.line:
                         return Annotations()
                 try:
-                    if isinstance(model, AudioModel):
-                        audio = AudioModelInput(samples=prepared[model.audio_format])
-                        audio_fields.update(model.run(audio, cache_dir=cache_dir))
-                    else:
-                        text = TextModelInput(target=target, prediction=prediction)
-                        text_fields.update(model.run(text, cache_dir=cache_dir))
+                    output = task.run(record, audio)
+                    fields[task.group].update(dict(output))
                 except Exception as exc:
-                    error = InferenceError(line, path, exc)
+                    error = InferenceError(record.line, record.audio, exc)
                     with self._failure_lock:
-                        if self.failure is None or line < self.failure.line:
+                        if self.failure is None or record.line < self.failure.line:
                             self.failure = error
                     raise error from exc
-        return Annotations.model_validate({"audio": audio_fields, "text": text_fields})
+        return Annotations.model_validate(fields)
 
     def check_failure(self) -> None:
         with self._failure_lock:
@@ -115,34 +96,13 @@ class InferencePool(ExitStack):
                 self._collect(previous)
         self.check_failure()
 
-    def submit(
-        self, path: Path, line: int, target: str = "", prediction: str = ""
-    ) -> None:
+    def submit(self, record: Record) -> None:
         self.check_failure()
+        path = record.audio
         if path in self.pending or path in self.results:
             raise ValueError(f"Duplicate audio path: {path}")
         self._reserve_slot()
-        cache_dir = self.settings.cache_dir
-        cached_audio = {}
-        formats = set()
-        try:
-            if cache_dir is not None:
-                cache_dir = cache_dir / sha256(bytes(path.resolve())).hexdigest()
-            for model in self.models:
-                if not isinstance(model, AudioModel):
-                    continue
-                cached = model.cached_predictions(cache_dir)
-                if cached is None:
-                    formats.add(model.audio_format)
-                else:
-                    cached_audio[id(model)] = cached
-            prepared = prepare_audio(path, formats) if formats else {}
-        except Exception as exc:
-            self.finish()
-            raise InferenceError(line, path, exc) from exc
-        self.pending[path] = self.workers.submit(
-            self._run, prepared, cached_audio, cache_dir, target, prediction, line, path
-        )
+        self.pending[path] = self.workers.submit(self._run, record)
 
     def finish(self, before_path: Path | None = None) -> dict[Path, Annotations]:
         for path in list(self.pending):
