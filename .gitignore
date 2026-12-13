@@ -23,3 +23,4 @@ dist/
 
 # Locally supplied model assets
 /models/
+.mondegrin-cache/

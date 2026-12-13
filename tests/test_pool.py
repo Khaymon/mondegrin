@@ -7,7 +7,7 @@ from threading import Barrier, Event, Lock
 from unittest.mock import patch
 
 import numpy as np
-from helpers import FakeModel
+from helpers import fake_model
 
 from mondegrin.audio import MONO_16K
 from mondegrin.models.base import Resource
@@ -46,8 +46,8 @@ class InferenceTests(unittest.TestCase):
             return {}
 
         models = [
-            FakeModel(MONO_16K, Resource.CPU, frozenset(), first),
-            FakeModel(MONO_16K, Resource.CPU, frozenset(), second),
+            fake_model(MONO_16K, Resource.CPU, frozenset(), first),
+            fake_model(MONO_16K, Resource.CPU, frozenset(), second),
         ]
 
         def prepare(path, formats):
@@ -90,7 +90,7 @@ class InferenceTests(unittest.TestCase):
             started.set()
             pool.submit(Path("next"), capacity + 1)
 
-        model = FakeModel(MONO_16K, Resource.CPU, frozenset(), annotate)
+        model = fake_model(MONO_16K, Resource.CPU, frozenset(), annotate)
         with (
             patch(
                 "mondegrin.models.pool.prepare_audio",
@@ -132,8 +132,8 @@ class InferenceTests(unittest.TestCase):
             return {MONO_16K: np.array([int(path.name)])}
 
         models = [
-            FakeModel(MONO_16K, Resource.CPU, frozenset(), cpu),
-            FakeModel(MONO_16K, Resource.GPU, frozenset(), gpu),
+            fake_model(MONO_16K, Resource.CPU, frozenset(), cpu),
+            fake_model(MONO_16K, Resource.GPU, frozenset(), gpu),
         ]
         with (
             patch("mondegrin.models.pool.prepare_audio", side_effect=prepare) as read,
@@ -168,7 +168,7 @@ class InferenceTests(unittest.TestCase):
             active.release()
             return {}
 
-        model = FakeModel(MONO_16K, Resource.CPU, frozenset(), annotate)
+        model = fake_model(MONO_16K, Resource.CPU, frozenset(), annotate)
         with (
             patch("mondegrin.models.pool.prepare_audio", prepare),
             InferencePool([model, model]) as pool,

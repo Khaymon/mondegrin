@@ -45,7 +45,9 @@ def prepare_records(
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
-        InferencePool(models) if models else nullcontext() as pool,
+        InferencePool(models, cache_dir=path.parent / ".mondegrin-cache")
+        if models
+        else nullcontext() as pool,
     ):
         total = None
         if sys.stderr.isatty() and source.seekable():

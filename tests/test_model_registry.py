@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from helpers import FakeModel
+from helpers import fake_model
 
 from mondegrin.audio import MONO_16K
 from mondegrin.models.base import Resource
@@ -16,7 +16,7 @@ from mondegrin.models.registry import REGISTRY, Requirement, build_models
 
 class RegistryTests(unittest.TestCase):
     def test_build_only_requested(self):
-        vad = FakeModel(MONO_16K, Resource.CPU, frozenset({"speech_activity"}), Mock())
+        vad = fake_model(MONO_16K, Resource.CPU, frozenset({"speech_activity"}), Mock())
         factory = Mock(return_value=vad)
         with patch.dict(
             REGISTRY, {Requirement.VAD: factory, Requirement.DNSMOS: Mock()}
@@ -52,13 +52,13 @@ class RegistryTests(unittest.TestCase):
                 patch.dict(
                     REGISTRY,
                     {
-                        Requirement.VAD: lambda: FakeModel(
+                        Requirement.VAD: lambda: fake_model(
                             MONO_16K,
                             Resource.CPU,
                             frozenset({"speech_activity"}),
                             Mock(),
                         ),
-                        Requirement.DNSMOS: lambda fields=fields: FakeModel(
+                        Requirement.DNSMOS: lambda fields=fields: fake_model(
                             MONO_16K, Resource.GPU, frozenset(fields), Mock()
                         ),
                     },

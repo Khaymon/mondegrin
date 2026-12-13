@@ -92,17 +92,17 @@ class ReportTests(unittest.TestCase):
             SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
             SimpleNamespace(label_="ORG", start_char=13, end_char=17),
         ]
-        load.return_value.side_effect = [
-            SimpleNamespace(ents=entities),
-            SimpleNamespace(ents=[]),
-        ]
+        load.return_value.side_effect = lambda text: SimpleNamespace(
+            ents=entities if text == "Alice joined AT&T" else []
+        )
         html = self.run_cli()
         self.assertIn("Detected PERSON, ORG", html)
         self.assertIn("1 / 2 (50.00%)", html)
         self.assertEqual(html.count("AT&amp;T · missed"), 1)
         self.assertIn("Alice · correct", html)
         load.return_value.side_effect = [SimpleNamespace(ents=[])] * 2
-        self.assertIn("0 / 0 (—)", self.run_cli())
+        with patch("mondegrin.models.ner_tagger.NERTagger.version", "2"):
+            self.assertIn("0 / 0 (—)", self.run_cli())
 
     @patch("mondegrin.models.ner_tagger.load_tagger")
     def test_custom_ner_tags_apply_to_groups_counts_and_examples(self, load):
@@ -165,7 +165,6 @@ class ReportTests(unittest.TestCase):
                 ):
                     with self.subTest(names=names):
                         vad.reset_mock()
-                        annotate.reset_mock()
                         self.cfg.write_text(
                             json.dumps({"aspects": [{"type": name} for name in names]})
                         )

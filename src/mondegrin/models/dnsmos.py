@@ -1,14 +1,15 @@
 """Local utterance-level audio quality using Microsoft's regular DNSMOS P.835."""
 
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import onnxruntime as ort
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mondegrin.audio import MONO_16K
-from mondegrin.models.base import AudioModel, Resource
+from mondegrin.audio import MONO_16K, AudioFormat
+from mondegrin.models.base import AudioModel, Resource, weights_digest
 
 WINDOW = 144_160
 GPU_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -50,13 +51,19 @@ class DNSMOSSettings(BaseSettings):
 
 
 class DNSMOS(AudioModel):
-    input_format = MONO_16K
-    fields = frozenset(
+    version: ClassVar[str] = "1"
+    audio_format: ClassVar[AudioFormat] = MONO_16K
+    fields: ClassVar[frozenset[str]] = frozenset(
         {"speech_quality_sig", "background_noise_bak", "overall_quality_ovrl"}
     )
 
     def __init__(self, settings: DNSMOSSettings | None = None):
         settings = settings or DNSMOSSettings()
+        self.settings = {
+            "path": str(settings.model_path.resolve()),
+            "weights": weights_digest(settings.model_path),
+            "device": settings.device,
+        }
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         requested_device = settings.device

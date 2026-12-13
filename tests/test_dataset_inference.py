@@ -3,11 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from threading import Event, get_ident
+from typing import ClassVar
 from unittest.mock import Mock, patch
 
 import numpy as np
 import soundfile as sf
-from helpers import FakeModel
+from helpers import fake_model
 
 from mondegrin import dataset
 from mondegrin.audio import MONO_16K
@@ -61,7 +62,8 @@ class AnalysisInferenceTests(unittest.TestCase):
         worker_threads = []
 
         class PairModel(TextModel):
-            fields = frozenset({"tag_mentions"})
+            version: ClassVar[str] = "1"
+            fields: ClassVar[frozenset[str]] = frozenset({"tag_mentions"})
 
             def annotate(self, target, prediction):
                 worker_threads.append(get_ident())
@@ -112,7 +114,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         predict = Mock(
             return_value={"speech_activity": {"total_samples": 32, "intervals": []}}
         )
-        audio = FakeModel(
+        audio = fake_model(
             MONO_16K, Resource.CPU, frozenset({"speech_activity"}), predict
         )
         with (
@@ -141,6 +143,47 @@ class AnalysisInferenceTests(unittest.TestCase):
             records,
         )
 
+    def test_cached_audio_and_text_invalidate_independently(self):
+        predict = Mock(return_value={"speech_quality_sig": 3.5})
+        audio = fake_model(
+            MONO_16K, Resource.CPU, frozenset({"speech_quality_sig"}), predict
+        )
+
+        class PairModel(TextModel):
+            version: ClassVar[str] = "1"
+            fields: ClassVar[frozenset[str]] = frozenset({"tag_mentions"})
+            annotate = Mock(return_value={"tag_mentions": []})
+
+        def prepare():
+            return dataset.prepare_records(
+                self.dataset, requirements=[Requirement.DNSMOS, Requirement.NER_TAGGER]
+            )
+
+        self.dataset.write_text(self.row("May", "May", "clip.wav"))
+        with patch.dict(
+            REGISTRY,
+            {Requirement.DNSMOS: lambda: audio, Requirement.NER_TAGGER: PairModel},
+        ):
+            self.assertEqual(prepare(), prepare())
+            self.assertEqual(
+                (predict.call_count, PairModel.annotate.call_count), (1, 1)
+            )
+            self.dataset.write_text(self.row("May", "June", "clip.wav"))
+            prepare()
+            self.assertEqual(
+                (predict.call_count, PairModel.annotate.call_count), (1, 2)
+            )
+            sf.write(self.dataset.with_name("clip.wav"), np.ones(32), 16000)
+            prepare()
+            self.assertEqual(
+                (predict.call_count, PairModel.annotate.call_count), (2, 2)
+            )
+            with patch.object(type(audio), "version", "2"):
+                prepare()
+            self.assertEqual(
+                (predict.call_count, PairModel.annotate.call_count), (3, 2)
+            )
+
     def test_earliest_failure(self):
         for model_fails in (False, True):
             with self.subTest(model_fails=model_fails):
@@ -162,7 +205,7 @@ class AnalysisInferenceTests(unittest.TestCase):
                 raise ValueError("model failed")
             return {"speech_activity": None}
 
-        model = FakeModel(
+        model = fake_model(
             MONO_16K, Resource.CPU, frozenset({"speech_activity"}), annotate
         )
         with (
@@ -180,7 +223,7 @@ class AnalysisInferenceTests(unittest.TestCase):
 
     def test_invalid_score_precedes_later_parse_error(self):
         self.dataset.write_text(self.row("one", "") + "\ninvalid")
-        model = FakeModel(
+        model = fake_model(
             MONO_16K,
             Resource.CPU,
             frozenset({"speech_quality_sig"}),

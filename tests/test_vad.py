@@ -21,7 +21,7 @@ class SileroVADTests(unittest.TestCase):
                     audio = Path(tmp, name)
                     with sf.SoundFile(audio, "w", rate, channels) as stream:
                         stream.buffer_write(bytes(frames * 2 * channels), dtype="int16")
-                    fmt = detector.input_format
+                    fmt = detector.audio_format
                     samples = prepare_audio(audio, [fmt])[fmt]
                     activity = detector.annotate(samples)["speech_activity"]
                     self.assertEqual(activity.total_samples, expected_samples)

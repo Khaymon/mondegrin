@@ -2,12 +2,13 @@
 
 from os import environ
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import onnxruntime as ort
 
-from mondegrin.audio import MONO_16K
-from mondegrin.models.base import AudioModel, Resource
+from mondegrin.audio import MONO_16K, AudioFormat
+from mondegrin.models.base import AudioModel, Resource, weights_digest
 
 WINDOW = 10 * MONO_16K.rate
 FRAME_STEP = 270
@@ -17,9 +18,10 @@ FRAME_COUNT = 1 + (WINDOW - 991) // FRAME_STEP
 
 
 class OverlapDetector(AudioModel):
-    input_format = MONO_16K
+    version: ClassVar[str] = "1"
+    audio_format: ClassVar[AudioFormat] = MONO_16K
     device = Resource.CPU
-    fields = frozenset({"overlapping_speech_ratio"})
+    fields: ClassVar[frozenset[str]] = frozenset({"overlapping_speech_ratio"})
 
     def __init__(self):
         setting = environ.get("MONDEGRIN_OVERLAP_MODEL_PATH")
@@ -27,6 +29,10 @@ class OverlapDetector(AudioModel):
             raise ValueError(
                 "Set MONDEGRIN_OVERLAP_MODEL_PATH to the local segmentation ONNX file"
             )
+        self.settings = {
+            "path": str(Path(setting).expanduser().resolve()),
+            "weights": weights_digest(Path(setting).expanduser()),
+        }
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(

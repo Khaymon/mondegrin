@@ -1,9 +1,12 @@
 """Local speech activity detection with Silero VAD."""
 
+from importlib.metadata import version
+from typing import ClassVar
+
 import numpy as np
 from silero_vad import get_speech_timestamps_sequence, load_silero_vad
 
-from mondegrin.audio import MONO_16K
+from mondegrin.audio import MONO_16K, AudioFormat
 from mondegrin.models.base import AudioModel, Resource
 from mondegrin.records import SpeechActivity
 
@@ -11,11 +14,13 @@ from mondegrin.records import SpeechActivity
 class SileroVAD(AudioModel):
     """Detect speech in audio files using one locally loaded model."""
 
-    input_format = MONO_16K
+    version: ClassVar[str] = "1"
+    audio_format: ClassVar[AudioFormat] = MONO_16K
     device = Resource.CPU
-    fields = frozenset({"speech_activity"})
+    fields: ClassVar[frozenset[str]] = frozenset({"speech_activity"})
 
     def __init__(self):
+        self.settings = {"silero_vad_version": version("silero-vad")}
         self._model = load_silero_vad(sequence=True)
 
     def annotate(self, samples: np.ndarray) -> dict[str, object]:

@@ -1,7 +1,6 @@
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal
 
 from mondegrin.aspects import Aspect, Partition
 from mondegrin.audio import AudioFormat
@@ -33,12 +32,20 @@ class ByLine(Aspect):
         )
 
 
-@dataclass
-class FakeModel(AudioModel):
-    input_format: AudioFormat
-    device: Resource
-    fields: frozenset[str]
-    predict: Callable
+def fake_model(
+    sample_format: AudioFormat,
+    device: Resource,
+    output_fields: frozenset[str],
+    predict: Callable,
+) -> AudioModel:
+    class FakeModel(AudioModel):
+        version: ClassVar[str] = "1"
+        audio_format: ClassVar[AudioFormat] = sample_format
+        fields: ClassVar[frozenset[str]] = output_fields
 
-    def annotate(self, samples):
-        return self.predict(samples)
+        def annotate(self, samples):
+            return predict(samples)
+
+    model = FakeModel()
+    model.device = device
+    return model

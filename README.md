@@ -159,3 +159,13 @@ aspects:
   - type: overlapping_speech_ratio
     quantiles: [0.8]
 ```
+
+### Prediction cache
+
+Dataset runs save each recording's model predictions as JSON under
+`.mondegrin-cache/` beside the input dataset. Audio models reuse predictions
+when the prepared samples, audio format, device, model settings and version
+match. Text models compare the original reference and prediction strings.
+Changing one model's inputs or version recomputes its affected predictions.
+When changing a model's inference logic, bump its `version` to invalidate
+older results. Delete the cache directory to force a fresh run.

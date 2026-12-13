@@ -1,6 +1,7 @@
 """Detect English reference names and score their recovery in predictions."""
 
 from bisect import bisect_left, bisect_right
+from typing import ClassVar
 
 import spacy
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -54,11 +55,16 @@ def load_tagger(model: str):
 
 
 class NERTagger(TextModel):
-    fields = frozenset({"tag_mentions"})
+    version: ClassVar[str] = "1"
+    fields: ClassVar[frozenset[str]] = frozenset({"tag_mentions"})
 
     def __init__(self, settings: NERTaggerSettings | None = None):
         settings = settings or NERTaggerSettings()
         self.tagger = load_tagger(settings.model)
+        self.settings = {
+            "model": settings.model,
+            "version": str(self.tagger.meta.get("version")),
+        }
 
     def annotate(self, target: str, prediction: str) -> dict[str, object]:
         spans = [
