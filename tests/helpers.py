@@ -43,8 +43,8 @@ def fake_model(
         audio_format: ClassVar[AudioFormat] = sample_format
         fields: ClassVar[frozenset[str]] = output_fields
 
-        def annotate(self, samples):
-            return predict(samples)
+        def annotate(self, inputs):
+            return predict(inputs.samples)
 
     model = FakeModel()
     model.device = device

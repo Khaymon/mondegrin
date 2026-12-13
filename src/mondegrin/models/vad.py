@@ -3,12 +3,11 @@
 from importlib.metadata import version
 from typing import ClassVar
 
-import numpy as np
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from silero_vad import get_speech_timestamps_sequence, load_silero_vad
 
 from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.base import AudioModel, Resource
+from mondegrin.models.base import AudioModel, AudioModelInput, Resource
 from mondegrin.records import SpeechActivity
 
 
@@ -32,7 +31,8 @@ class SileroVAD(AudioModel):
         }
         self._model = load_silero_vad(sequence=True)
 
-    def annotate(self, samples: np.ndarray) -> dict[str, object]:
+    def annotate(self, inputs: AudioModelInput) -> dict[str, object]:
+        samples = inputs.samples
         segments = get_speech_timestamps_sequence(
             samples,
             self._model,

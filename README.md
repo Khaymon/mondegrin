@@ -160,13 +160,10 @@ aspects:
     quantiles: [0.8]
 ```
 
-### Prediction cache
+### Кеш предсказаний
 
-Dataset runs save each recording's model predictions as JSON under
-`.mondegrin-cache/` beside the input dataset. Set `MONDEGRIN_POOL_CACHE_DIR` to
-choose a different directory. Audio models reuse predictions
-when the prepared samples, audio format, device, model settings and version
-match. Text models compare the original reference and prediction strings.
-Changing one model's inputs or version recomputes its affected predictions.
-When changing a model's inference logic, bump its `version` to invalidate
-older results. Delete the cache directory to force a fresh run.
+По умолчанию программа сохраняет JSON-файлы в каталоге `.mondegrin-cache/` рядом с датасетом. Другой каталог можно задать через `MONDEGRIN_POOL_CACHE_DIR`. Для каждой записи и модели программа сравнивает версию, настройки, поля результата и входные данные. Для аудио учитываются формат, устройство, форма массива, тип данных и SHA-256 семплов. Для текста сравниваются исходные строки эталона и гипотезы.
+
+При изменении логики модели увеличьте её `version`. Чтобы пересчитать все предсказания, удалите каталог кеша.
+
+При прямом вызове `run()` и `annotate()` передавайте один объект из `mondegrin.models.base`. Для аудио используйте `AudioModelInput(samples=samples)`, для текста — `TextModelInput(target=reference, prediction=prediction)`. Метод `run()` принимает необязательный аргумент `cache_dir` и проверяет результат. Метод `annotate()` выполняет вычисления без кеширования.

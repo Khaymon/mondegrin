@@ -1,5 +1,6 @@
 import unittest
 
+from mondegrin.models.base import TextModelInput
 from mondegrin.models.ner_tagger import NERTagger, score_mentions
 
 
@@ -21,7 +22,9 @@ class MentionScoreTests(unittest.TestCase):
 
     def test_default_install_tags_english_names(self):
         text = "Barack Obama visited London."
-        mentions = NERTagger().annotate(text, text)["tag_mentions"]
+        mentions = NERTagger().annotate(TextModelInput(target=text, prediction=text))[
+            "tag_mentions"
+        ]
         self.assertIn(("Barack Obama", "PERSON"), [(m.text, m.label) for m in mentions])
 
     def test_casefold_expansion_preserves_offsets(self):

@@ -12,7 +12,7 @@ from pydantic import NonNegativeInt, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import AudioFormat, prepare_audio
-from mondegrin.models.base import AudioModel, TextModel
+from mondegrin.models.base import AudioModel, AudioModelInput, TextModel, TextModelInput
 from mondegrin.records import Annotations
 
 
@@ -78,12 +78,11 @@ class InferencePool(ExitStack):
                         return Annotations()
                 try:
                     if isinstance(model, AudioModel):
-                        samples = prepared[model.audio_format]
-                        audio_fields.update(model.run(samples, cache_dir=cache_dir))
+                        audio = AudioModelInput(samples=prepared[model.audio_format])
+                        audio_fields.update(model.run(audio, cache_dir=cache_dir))
                     else:
-                        text_fields.update(
-                            model.run(target, prediction, cache_dir=cache_dir)
-                        )
+                        text = TextModelInput(target=target, prediction=prediction)
+                        text_fields.update(model.run(text, cache_dir=cache_dir))
                 except Exception as exc:
                     error = InferenceError(line, path, exc)
                     with self._failure_lock:

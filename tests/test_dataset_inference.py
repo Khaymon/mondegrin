@@ -65,14 +65,14 @@ class AnalysisInferenceTests(unittest.TestCase):
             version: ClassVar[str] = "1"
             fields: ClassVar[frozenset[str]] = frozenset({"tag_mentions"})
 
-            def annotate(self, target, prediction):
+            def annotate(self, inputs):
                 worker_threads.append(get_ident())
                 return {
                     "tag_mentions": [
                         {
                             "label": "PERSON",
-                            "text": target,
-                            "correct": target == prediction,
+                            "text": inputs.target,
+                            "correct": inputs.target == inputs.prediction,
                         }
                     ]
                 }

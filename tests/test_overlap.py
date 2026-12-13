@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import numpy as np
 
+from mondegrin.models.base import AudioModelInput
 from mondegrin.models.overlap import OverlapDetector
 
 
@@ -11,9 +12,9 @@ class DetectorTests(unittest.TestCase):
         detector = object.__new__(OverlapDetector)
         detector.session = Mock()
         detector.session.run.return_value = [np.eye(7)[classes][None]]
-        return detector.run(np.zeros(length, dtype=np.float32))[
-            "overlapping_speech_ratio"
-        ]
+        return detector.run(
+            AudioModelInput(samples=np.zeros(length, dtype=np.float32))
+        )["overlapping_speech_ratio"]
 
     def test_padding_and_window_boundaries(self):
         for label in range(7):
@@ -35,7 +36,8 @@ class DetectorTests(unittest.TestCase):
         samples = np.zeros(161000, dtype=np.float32)
         samples[160000:] = 1
         self.assertEqual(
-            detector.run(samples)["overlapping_speech_ratio"], 1000 / 161000
+            detector.run(AudioModelInput(samples=samples))["overlapping_speech_ratio"],
+            1000 / 161000,
         )
 
     def test_midpoint_between_first_two_centers(self):

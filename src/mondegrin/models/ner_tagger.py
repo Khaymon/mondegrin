@@ -7,7 +7,7 @@ import spacy
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.alignment import align, word_matches, words
-from mondegrin.models.base import TextModel
+from mondegrin.models.base import TextModel, TextModelInput
 from mondegrin.records import TagMention
 
 
@@ -66,9 +66,9 @@ class NERTagger(TextModel):
             "version": str(self.tagger.meta.get("version")),
         }
 
-    def annotate(self, target: str, prediction: str) -> dict[str, object]:
+    def annotate(self, inputs: TextModelInput) -> dict[str, object]:
         spans = [
             (ent.start_char, ent.end_char, ent.label_)
-            for ent in self.tagger(target).ents
+            for ent in self.tagger(inputs.target).ents
         ]
-        return {"tag_mentions": score_mentions(target, prediction, spans)}
+        return {"tag_mentions": score_mentions(inputs.target, inputs.prediction, spans)}

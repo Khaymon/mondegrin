@@ -9,7 +9,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.base import AudioModel, Resource, weights_digest
+from mondegrin.models.base import AudioModel, AudioModelInput, Resource, weights_digest
 
 WINDOW = 10 * MONO_16K.rate
 FRAME_STEP = 270
@@ -54,7 +54,8 @@ class OverlapDetector(AudioModel):
             str(settings.model_path), options, providers=["CPUExecutionProvider"]
         )
 
-    def annotate(self, samples: np.ndarray) -> dict[str, object]:
+    def annotate(self, inputs: AudioModelInput) -> dict[str, object]:
+        samples = inputs.samples
         if samples.ndim != 1 or not samples.size:
             raise ValueError("Expected nonempty mono audio samples")
         overlap = 0

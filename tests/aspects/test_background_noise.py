@@ -8,6 +8,7 @@ import numpy as np
 import soundfile as sf
 
 from mondegrin.audio import MONO_16K, prepare_audio
+from mondegrin.models.base import AudioModelInput
 from mondegrin.models.dnsmos import CPU_PROVIDER_NAME, DNSMOS, DNSMOSSettings
 
 
@@ -58,7 +59,9 @@ class BackgroundNoiseTests(unittest.TestCase):
         # Eleven seconds yields two overlapping windows with distinct raw scores.
         run = session.return_value.run
         run.side_effect = [[np.array([[1.0, 2.0, 3.0]])], [np.array([[3.0, 4.0, 1.0]])]]
-        scores = scorer.annotate(np.zeros(11 * 16000, dtype=np.float32))
+        scores = scorer.annotate(
+            AudioModelInput(samples=np.zeros(11 * 16000, dtype=np.float32))
+        )
         self.assertEqual(run.call_count, 2)
         self.assertAlmostEqual(scores["speech_quality_sig"], 2.02705906)
         self.assertAlmostEqual(scores["background_noise_bak"], 3.11473116)
@@ -69,7 +72,7 @@ class BackgroundNoiseTests(unittest.TestCase):
         with patch("mondegrin.models.dnsmos.np.tile", side_effect=AssertionError):
             for samples in (np.empty(0), np.empty((400, 1))):
                 with self.subTest(shape=samples.shape), self.assertRaises(ValueError):
-                    scorer.annotate(samples)
+                    scorer.annotate(AudioModelInput(samples=samples))
 
     def test_padding_preserves_shared_short_audio(self):
         with TemporaryDirectory() as tmp:
@@ -79,7 +82,7 @@ class BackgroundNoiseTests(unittest.TestCase):
         scorer = object.__new__(DNSMOS)
         snapshot = samples.copy()
         with patch.object(scorer, "_score_window", return_value=(1, 2, 3)):
-            scorer.annotate(samples)
+            scorer.annotate(AudioModelInput(samples=samples))
         self.assertEqual(samples.shape, (1600,))
         np.testing.assert_array_equal(samples, snapshot)
 
@@ -89,7 +92,7 @@ class BackgroundNoiseTests(unittest.TestCase):
             path = Path(tmp) / "short.wav"
             sf.write(path, np.zeros((800, 2)), 8000)
             samples = prepare_audio(path, [MONO_16K])[MONO_16K]
-            scores = scorer.annotate(samples)
+            scores = scorer.annotate(AudioModelInput(samples=samples))
             self.assertTrue(np.isfinite(list(scores.values())).all())
             sf.write(path, np.zeros(0), 16000)
             with self.assertRaisesRegex(ValueError, "Zero-duration"):
@@ -107,7 +110,7 @@ class BackgroundNoiseTests(unittest.TestCase):
                         path, 0.3 * np.sin(2 * np.pi * 440 * t) * np.exp(-t / 2), 16000
                     )
                     samples = prepare_audio(path, [MONO_16K])[MONO_16K]
-                    scores = scorer.annotate(samples)
+                    scores = scorer.annotate(AudioModelInput(samples=samples))
                     self.assertAlmostEqual(
                         scores["background_noise_bak"], expected, places=4
                     )
