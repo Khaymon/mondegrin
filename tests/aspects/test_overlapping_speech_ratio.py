@@ -7,7 +7,7 @@ from mondegrin.records import Record
 class OverlapAspectTests(unittest.TestCase):
     def test_quantile_ties_and_missing_score(self):
         (aspect,) = AnalysisConfig(
-            aspects=[{"type": "overlapping_speech_ratio"}]
+            aspects=[{"type": "overlapping_speech_ratio", "quantiles": [0.8]}]
         ).aspects
         records = [
             Record(

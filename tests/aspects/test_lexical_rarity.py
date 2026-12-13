@@ -11,7 +11,7 @@ class LexicalRarityTests(unittest.TestCase):
         first, second = record(1, 3), record(2, 1)
         first.reference = "A, a b!"
         second.reference = "a"
-        aspect = LexicalRarity()
+        aspect = LexicalRarity(quantiles=[0.8])
         first_score, second_score = aspect.measures([first, second])
         self.assertAlmostEqual(first_score, math.log(2) / 3)
         self.assertEqual(second_score, 0)
@@ -23,4 +23,4 @@ class LexicalRarityTests(unittest.TestCase):
         )
 
     def test_empty_groups(self):
-        self.assertEqual(list(LexicalRarity().group([]).groups.values()), [[], []])
+        self.assertEqual(list(LexicalRarity().group([]).groups.values()), [[]] * 10)

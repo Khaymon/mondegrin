@@ -22,10 +22,8 @@ def non_speech_fraction(
 class NonSpeechRatio(QuantileAspect):
     type: Literal["non_speech_ratio"] = "non_speech_ratio"
     title = "Non-speech ratio"
-    description = (
-        "Fraction of the recording outside detected speech (0 to 1), including audio "
-        "before the first speech interval and after the last."
-    )
+    unit = "fraction"
+    ends = ("Less silence", "More silence")
     requirements = [Requirement.VAD]
 
     def measure(self, record: Record) -> float:

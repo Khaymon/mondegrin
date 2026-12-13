@@ -2,17 +2,31 @@
 
 from abc import ABC, abstractmethod
 from collections import Counter
-from typing import ClassVar
+from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mondegrin.models.registry import Requirement
 from mondegrin.records import Record
 
 
+class BucketRange(BaseModel):
+    q0: float
+    q1: float
+    low: float | None
+    high: float | None
+    unit: str
+
+
 class Partition(BaseModel):
-    rule: str
+    ranges: list[BucketRange] | None = None
     groups: dict[str, list[Record]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_ranges(self) -> Self:
+        if self.ranges is not None and len(self.groups) != len(self.ranges):
+            raise ValueError("Each quantitative bucket needs a range.")
+        return self
 
     def check_membership(self, records: list[Record]) -> None:
         assigned = Counter(r.line for group in self.groups.values() for r in group)
@@ -23,6 +37,7 @@ class Partition(BaseModel):
 class Aspect(BaseModel, ABC):
     model_config = ConfigDict(extra="forbid", strict=True)
     title: ClassVar[str]
+    ends: ClassVar[tuple[str, ...]] = ()
     requirements: ClassVar[list[Requirement]] = []
 
     @abstractmethod

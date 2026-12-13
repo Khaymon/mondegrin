@@ -25,7 +25,6 @@ class ByLine(Aspect):
 
     def group(self, records):
         return Partition(
-            rule="Line number modulo three",
             groups={
                 f"Group {i}": [r for r in records if r.line % 3 == i] for i in range(3)
             },

@@ -12,6 +12,7 @@ dist/
 # Local datasets and generated reports
 /data/
 /report.html
+/dashboard.html
 
 # Local development caches and scratch files
 /.superpowers/

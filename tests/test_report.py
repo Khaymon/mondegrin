@@ -1,4 +1,3 @@
-import base64
 import json
 import math
 import re
@@ -81,6 +80,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         return self.out.read_text()
 
+    def payload(self):
+        html = self.run_cli()
+        return json.loads(
+            re.search(
+                r'<script id="dataset" type="application/json">(.*?)</script>',
+                html,
+                re.S,
+            )[1]
+        )
+
     @patch("mondegrin.models.ner_tagger.load_tagger")
     def test_name_mention_report(self, load):
         self.write_dataset([("Alice joined AT&T", "Alice joined"), ("hi", "hi")])
@@ -94,29 +103,27 @@ class ReportTests(unittest.TestCase):
         load.return_value.side_effect = lambda text: SimpleNamespace(
             ents=entities if text == "Alice joined AT&T" else []
         )
-        html = self.run_cli()
-        self.assertIn("Detected PERSON, ORG", html)
-        self.assertIn("1 / 2 (50.00%)", html)
-        self.assertEqual(html.count("AT&amp;T · missed"), 1)
-        self.assertIn("Alice · correct", html)
-        load.return_value.side_effect = [SimpleNamespace(ents=[])] * 2
-        with patch("mondegrin.models.ner_tagger.NERTagger.version", "2"):
-            self.assertIn("0 / 0 (—)", self.run_cli())
+        data = self.payload()
+        self.assertEqual(
+            data["aspects"][0]["buckets"][0],
+            {"label": "Detected PERSON, ORG", "range": None},
+        )
+        self.assertEqual([r["ids"][0] for r in data["rows"]], [0, 1])
 
     @patch("mondegrin.models.ner_tagger.load_tagger")
-    def test_custom_ner_tags_apply_to_groups_counts_and_examples(self, load):
+    def test_custom_ner_tags_apply_to_groups(self, load):
         self.write_dataset([("Alice visited Paris", "Alice visited")])
         self.cfg.write_text("aspects: [{type: named_entity_presence, tags: [GPE]}]")
         load.return_value.return_value.ents = [
             SimpleNamespace(label_="PERSON", start_char=0, end_char=5),
             SimpleNamespace(label_="GPE", start_char=14, end_char=19),
         ]
-        html = self.run_cli()
-        self.assertIn("Detected GPE", html)
-        self.assertIn("No detected GPE", html)
-        self.assertIn("0 / 1 (0.00%)", html)
-        self.assertIn("Paris · missed", html)
-        self.assertNotIn("Alice · correct", html)
+        data = self.payload()
+        self.assertEqual(
+            [b["label"] for b in data["aspects"][0]["buckets"]],
+            ["Detected GPE", "No detected GPE"],
+        )
+        self.assertEqual(data["rows"][0]["ids"], [0])
 
     def test_named_entity_tags_required(self):
         for config in [
@@ -132,17 +139,20 @@ class ReportTests(unittest.TestCase):
     def test_lexical_rarity_report(self):
         self.write_dataset([("a", "a")] * 4 + [("a b", "a"), ("!", "")])
         self.cfg.write_text("aspects: [{type: lexical_rarity}]")
-        html = self.run_cli()
-        self.assertIn("Lexical rarity", html)
-        self.assertIn("IDF", html)
-        self.assertIn("Q(0.8) = 0.0", html)
-        self.assertIn(f"Q(1) = {math.log(5) / 2}", html)
+        data = self.payload()
+        self.assertEqual(data["excluded"], 1)
+        self.assertAlmostEqual(
+            data["aspects"][0]["buckets"][-1]["range"]["high"], math.log(5) / 2
+        )
 
-    def test_reference_length_default_quantile(self):
-        default = self.run_cli()
-        self.assertIn("66.67%", default)
-        self.cfg.write_text("aspects: [{type: reference_length, quantiles: [0.25]}]")
-        self.assertEqual(self.run_cli(), default)
+    def test_default_quantiles(self):
+        settings = AnalysisConfig.from_yaml(
+            Path(__file__).resolve().parents[1] / "config.yaml"
+        )
+        self.assertEqual(len(settings.aspects), 8)
+        for aspect in settings.aspects:
+            self.assertEqual(aspect.quantiles, [i / 10 for i in range(1, 10)])
+        self.assertEqual(len(self.payload()["aspects"][0]["buckets"]), 10)
 
     def test_selected_aspects_share_prepared_speech_activity(self):
         with (
@@ -166,11 +176,13 @@ class ReportTests(unittest.TestCase):
                         self.cfg.write_text(
                             json.dumps({"aspects": [{"type": name} for name in names]})
                         )
-                        html = self.run_cli()
+                        data = self.payload()
                         vad.assert_called_once_with(sequence=True)
                         self.assertEqual(annotate.call_count, 36)
                         if "non_speech_ratio" in names:
-                            self.assertIn("Q(0.25) = 0.6", html)
+                            self.assertEqual(
+                                data["aspects"][0]["buckets"][0]["range"]["high"], 0.6
+                            )
 
     def test_dnsmos_aspects_share_scores_and_show_metric_cutoffs(self):
         self.cfg.write_text(
@@ -185,14 +197,15 @@ class ReportTests(unittest.TestCase):
                 "background_noise_bak": 2.75,
                 "overall_quality_ovrl": 2.5,
             }
-            html = self.run_cli()
+            data = self.payload()
             self.assertEqual(annotate.call_count, 36)
-        for metric, score in [("SIG", 3.25), ("BAK", 2.75), ("OVRL", 2.5)]:
-            with self.subTest(metric=metric):
-                self.assertIn(f"{metric} at or below percentile 20", html)
-                self.assertIn(f"Q(0.2) = {score}", html)
-                self.assertIn(f"{metric} {score:.2f}", html)
-        self.assertIn("12 errors / 54 reference words", html)
+        self.assertEqual(
+            [
+                (a["buckets"][0]["range"]["unit"], a["buckets"][0]["range"]["high"])
+                for a in data["aspects"]
+            ],
+            [("BAK", 2.75), ("SIG", 3.25), ("OVRL", 2.5)],
+        )
 
     def test_overlapping_speech_report(self):
         from mondegrin.models.overlap import OverlapDetectorOutput
@@ -210,16 +223,17 @@ class ReportTests(unittest.TestCase):
             annotate.side_effect = [
                 {"overlapping_speech_ratio": i % 2} for i in range(36)
             ]
-            html = self.run_cli()
-        self.assertIn("Overlapping speech ratio", html)
-        self.assertIn("Q(0.5) = 0.0", html)
+            data = self.payload()
+        self.assertEqual(data["aspects"][0]["buckets"][0]["range"]["high"], 0)
 
     def test_multiple_quantiles_via_yaml(self):
         self.cfg.write_text(
             "aspects: [{type: reference_length, quantiles: [0.2, 0.8]}]"
         )
-        html = self.run_cli()
-        self.assertIn("0.8", html)
+        data = self.payload()
+        self.assertEqual(
+            [b["range"]["q1"] for b in data["aspects"][0]["buckets"]], [0.2, 0.8, 1]
+        )
 
     def test_config_required_and_validated_before_dataset(self):
         self.wav.unlink()
@@ -232,82 +246,29 @@ class ReportTests(unittest.TestCase):
         self.assertIn("typo", invalid.output)
         self.assertFalse(self.out.exists())
 
-    def test_registered_aspects_and_standalone_examples(self):
+    def test_registered_aspects_and_all_errors(self):
         self.cfg.write_text("aspects: [{type: by_line}, {type: reference_length}]")
         with patch("mondegrin.AnalysisConfig", ByLineConfig):
-            html = self.run_cli()
-            self.assertEqual(html, self.run_cli())
-        before, sections = html.split('<section id="aspect-1"', 1)
-        self.assertLess(before.index("[Q(0), Q(0.25)]"), before.index("Group 0"))
-        self.assertLess(
-            sections.index("Lines &lt;test&gt;"), sections.index("Reference length")
+            data = self.payload()
+            self.assertEqual(data, self.payload())
+        self.assertEqual(
+            [a["title"] for a in data["aspects"]], ["Lines <test>", "Reference length"]
         )
-        self.assertIn("98.33%", html)
-        self.assertEqual(html.count("<audio "), 20)
-        lines = re.findall(r"<small>Line (\d+)</small>", html)
-        self.assertTrue(all(int(n) % 3 == 0 for n in lines))
-        data = self.wav.read_bytes()
-        self.wav.unlink()
-        encoded = re.search(r'data:audio/wav;base64,([^"]+)', self.out.read_text())[1]
-        self.assertEqual(base64.b64decode(encoded), data)
+        rows = data["rows"]
+        self.assertEqual(len(rows), 36)
+        self.assertEqual(sum(r["words"] for r in rows), 54)
+        self.assertEqual(sum(r["errors"] for r in rows), 12)
+        self.assertEqual([r["line"] for r in rows if r["clip"]], list(range(3, 37, 3)))
+        html = self.out.read_text()
+        self.assertNotIn("base64,", html)
+        self.assertNotIn("bootstrap", html.lower())
 
-    def test_summary_ranks_by_edits_across_overlapping_aspects(self):
-        # The twelve modulo-three rows include ten short and two long
-        # references. The smaller long-reference slice has more edits.
-        rows = []
-        for i in range(1, 37):
-            ref = "one two three four" if i <= 8 else "one"
-            hyp = "" if i <= 8 or i % 3 == 0 else ref
-            rows.append((ref, hyp))
-        self.write_dataset(rows)
-        self.cfg.write_text(
-            "min_group_size: 2\naspects: [{type: by_line}, {type: reference_length}]"
-        )
-        with patch("mondegrin.AnalysisConfig", ByLineConfig):
-            html = self.run_cli()
-        summary = html.split("</ol>", 1)[0]
-        self.assertIn("42 errors / 60 reference words", summary)
-        self.assertIn("32 of 42 errors", summary)
-        self.assertLess(
-            summary.index("32 of 42 errors"), summary.index("18 of 42 errors")
-        )
+    def test_safe_transcripts(self):
+        raw = "</script><img src=x>"
+        self.write_dataset([("hello", raw)])
+        self.assertEqual(self.payload()["rows"][0]["clip"]["prediction"], raw)
+        self.assertNotIn("<img src=x>", self.out.read_text())
 
-    def test_empty_corpus_reports_undefined_wer(self):
+    def test_empty_corpus(self):
         self.data.write_text("")
-        html = self.run_cli()
-        self.assertIn("Overall WER —", html)
-        self.assertNotIn("Groups with higher WER", html)
-
-    def test_all_groups_have_examples_even_without_a_significant_difference(self):
-        rows = [
-            (text, "")
-            for text in ["one", "two words", "three whole words"]
-            for _ in range(12)
-        ]
-        self.write_dataset(rows)
-        for minimum in (10, 50):
-            with self.subTest(minimum=minimum):
-                self.cfg.write_text(
-                    f"min_group_size: {minimum}\naspects: [{{type: reference_length, quantiles: [0.2, 0.6]}}]"
-                )
-                html = self.run_cli()
-                self.assertIn(f"Each side needs at least {minimum} recordings", html)
-                panel_ids = re.findall(r'<a id="tab-1-group-\d+" href="#([^"]+)"', html)
-                self.assertEqual(len(set(panel_ids)), 3)
-                for panel_id in panel_ids:
-                    self.assertIn(f'<div class="group-examples" id="{panel_id}">', html)
-                groups = html.split('<div class="group-examples"')[1:]
-                self.assertEqual(len(groups), 3)
-                for i, group in enumerate(groups):
-                    lines = [
-                        int(n) for n in re.findall(r"<small>Line (\d+)</small>", group)
-                    ]
-                    self.assertEqual(len(set(lines)), 10)
-                    self.assertTrue(all(12 * i < n <= 12 * (i + 1) for n in lines))
-
-    def test_binary_examples_come_from_worse_second_group(self):
-        self.write_dataset([("yes", "yes")] * 10 + [("two words", "")] * 30)
-        html = self.run_cli()
-        lines = re.findall(r"<small>Line (\d+)</small>", html)
-        self.assertEqual(len(lines), 10)
-        self.assertTrue(all(int(n) > 10 for n in lines))
+        self.assertEqual(self.payload()["rows"], [])

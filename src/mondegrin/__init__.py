@@ -6,8 +6,8 @@ from typing import Annotated
 import typer
 from dotenv import load_dotenv
 
-from mondegrin.comparison import compare_partition
 from mondegrin.config import AnalysisConfig
+from mondegrin.dashboard import build_data
 from mondegrin.dataset import prepare_records
 from mondegrin.report import render
 
@@ -26,7 +26,7 @@ def analyze(
         "report.html"
     ),
 ) -> None:
-    """Compare word error rates across groups of recordings."""
+    """Build an interactive word error rate dashboard with linked local audio."""
     load_dotenv(Path.cwd() / ".env", override=False)
     if (
         report_path.suffix.lower() != ".html"
@@ -44,13 +44,10 @@ def analyze(
             for requirement in aspect.requirements
         }
         records, excluded = prepare_records(dataset, requirements=requirements)
-        results = []
-        for aspect in settings.aspects:
-            partition = aspect.group(records)
-            partition.check_membership(records)
-            result = compare_partition(partition, settings.min_group_size)
-            results.append((aspect, result))
-        page = render(dataset.name, results, excluded, settings.min_group_size)
+        partitions = [(a, a.group(records)) for a in settings.aspects]
+        page = render(
+            build_data(dataset.name, records, partitions, excluded, report_path)
+        )
         with NamedTemporaryFile(
             dir=report_path.parent, delete=False, mode="w", encoding="utf-8"
         ) as f:

@@ -15,7 +15,6 @@ from mondegrin.aspects import ConfiguredAspect
 
 class AnalysisConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    min_group_size: int = Field(default=10, ge=2, strict=True)
     aspects: list[ConfiguredAspect] = Field(min_length=1)
 
     @field_validator("aspects")

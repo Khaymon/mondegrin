@@ -53,7 +53,7 @@ class AspectTests(unittest.TestCase):
     def test_invalid_yaml(self):
         entries = [
             (
-                "min_group_size: 1\naspects: [{type: reference_length}]",
+                "min_group_size: 10\naspects: [{type: reference_length}]",
                 "min_group_size",
             ),
             ("aspects: []", "aspects"),
@@ -76,22 +76,37 @@ class AspectTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, hint):
                         AnalysisConfig.from_yaml(path)
 
-    def test_cutoff_description_preserves_configured_quantile(self):
-        rule = ReferenceLength(quantiles=[0.9999999]).group([record(1, 1)]).rule
-        self.assertIn("0.9999999", rule)
+    def test_decile_ranges(self):
+        aspect = ReferenceLength()
+        p = aspect.group([record(i, i) for i in range(1, 11)])
+        self.assertEqual(len(p.ranges), 10)
+        self.assertEqual(p.ranges[0].q0, 0)
+        self.assertEqual(
+            (p.ranges[0].low, p.ranges[0].high, p.ranges[0].unit), (1, 1, "words")
+        )
+        self.assertEqual((p.ranges[-1].low, p.ranges[-1].high), (9, 10))
+        tied = aspect.group([record(i, 1) for i in range(1, 11)])
+        self.assertEqual(list(map(len, tied.groups.values())), [10] + [0] * 9)
+        self.assertEqual([r.low for r in aspect.group([]).ranges], [None] * 10)
+        self.assertEqual(
+            ReferenceLength(quantiles=[0.9999999]).group([record(1, 1)]).ranges[0].q1,
+            0.9999999,
+        )
+        with self.assertRaises(ValueError):
+            Partition(groups=p.groups, ranges=[])
 
     def test_partition_must_cover_each_input_once(self):
         a, b = record(1, 2), record(2, 1)
         for groups in ({"A": [a]}, {"A": [a], "B": [a]}, {"A": [a, b, record(3, 1)]}):
             with self.subTest(groups=groups), self.assertRaises(ValueError):
-                Partition(rule="test", groups=groups).check_membership([a, b])
+                Partition(groups=groups).check_membership([a, b])
 
     def test_numeric_measurement_groups_tied_rates(self):
         from mondegrin.aspects.quantile import QuantileAspect
 
         class ErrorRate(QuantileAspect):
             title = "Error rate"
-            description = "Word error rate per recording."
+            unit = "fraction"
 
             def measure(self, record):
                 return record.errors / record.length
@@ -101,5 +116,5 @@ class AspectTests(unittest.TestCase):
         self.assertEqual(list(partition.groups), ["[Q(0), Q(0.5)]", "(Q(0.5), Q(1)]"])
         self.assertEqual(partition.groups["[Q(0), Q(0.5)]"], rows[:2])
         self.assertEqual(partition.groups["(Q(0.5), Q(1)]"], rows[2:])
-        self.assertIn("Q(0) = 0.5", partition.rule)
-        self.assertIn("Q(1) = 1.0", partition.rule)
+        self.assertEqual(partition.ranges[0].low, 0.5)
+        self.assertEqual(partition.ranges[-1].high, 1.0)

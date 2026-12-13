@@ -3,87 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASR analysis · {{ name }}</title>
+  <title>Mondegrin · {{ data.name }}</title>
   <style>{% include "report.css" %}</style>
 </head>
 <body>
-{% macro rate(value) %}{{ "%.2f%%"|format(100 * value) if value is not none else "—" }}{% endmacro %}
-<main>
-  <header><span>ASR analysis</span><span>{{ name }}</span></header>
-  <h1>Word error rate analysis</h1>
-  <p><strong>Overall WER {{ rate(errors / words_total if words_total else none) }}</strong> · {{ errors }} errors / {{ words_total }} reference words</p>
-  {% if findings %}
-    <h2>Groups with higher WER</h2>
-    <ol>{% for index, group_index, title, label, group in findings %}
-      <li><a href="#aspect-{{ index }}-group-{{ group_index }}">{{ title }} · {{ label }}</a> · {{ group.errors }} of {{ errors }} errors · {{ group.records|length }} recordings
-        · WER {{ rate(group.wer) }} vs {{ rate((errors - group.errors) / (words_total - group.words)) }} for the rest</li>
-    {% endfor %}</ol>
-  {% endif %}
-  {% if results|length > 1 %}
-    <nav class="tabs aspect-tabs" aria-label="Analyzed aspects">
-      {% for aspect, result in results %}
-        <a id="tab-{{ loop.index }}" href="#aspect-{{ loop.index }}">{{ aspect.title }}</a>
-      {% endfor %}
-    </nav>
-  {% endif %}
-  {% for aspect, result in results %}
-  <section id="aspect-{{ loop.index }}">
-    <h2>{{ aspect.title }}</h2>
-    <p>{{ result.rule }}</p>
-    {% if aspect.type == "named_entity_presence" %}
-      {% set correct, total = mention_counts(aspect, result) %}
-      <p>Correct detected entity mentions: {{ correct }} / {{ total }} ({{ rate(correct / total if total else none) }})</p>
-    {% endif %}
-    {% if not result.confidence %}
-      <p>Insufficient data for the test. Each side needs at least {{ minimum }} recordings.</p>
-    {% elif not result.problems %}
-      <p>No group had a significantly higher WER than the remaining recordings.</p>
-    {% endif %}
-    <div class="scroll"><table class="metrics">
-      <thead><tr><th>Group</th><th>WER</th><th>Recordings</th><th>Reference words</th><th>Errors</th></tr></thead>
-      <tbody>{% for label, g in result.groups.items() %}
-        <tr><th scope="row">{{ label }}</th><td>{{ rate(g.wer) }}</td>
-        <td>{{ g.records|length }}</td><td>{{ g.words }}</td><td>{{ g.errors }}</td></tr>
-      {% endfor %}</tbody>
-    </table></div>
-    {% if result.tests %}
-    <h3>Comparison with the remaining recordings</h3>
-    <div class="scroll"><table class="metrics">
-      <thead><tr><th>Group</th><th>Other recordings</th><th>WER of other recordings</th><th>Difference (pp)</th><th>Confidence interval (pp)</th></tr></thead>
-      <tbody>{% for test in result.tests %}
-        <tr><th scope="row">{{ test.label }}</th><td>{{ test.other_size }}</td><td>{{ rate(test.other_wer) }}</td>
-        <td>{{ "%+.2f"|format(100 * test.difference) if test.difference is not none else "—" }}</td>
-        <td>{{ "[%+.2f, %+.2f]"|format(100 * test.interval[0], 100 * test.interval[1]) if test.interval is not none else "Insufficient data" }}</td></tr>
-      {% endfor %}</tbody>
-    </table></div>
-    {% endif %}
-    {% if result.confidence %}
-      <p>Confidence level: {{ rate(result.confidence) }}.
-      {% if result.repetitions > 5000 %}A Bonferroni correction applies to comparisons within this aspect.{% endif %}</p>
-    {% endif %}
-    <details><summary>How the results were calculated</summary>
-      <p>Group WER is the total number of substitutions, deletions, and insertions divided by the number of reference words.
-      The difference is the group WER minus the pooled WER of the remaining recordings, in percentage points.
-      Each side needs at least {{ minimum }} recordings. Empty references excluded: {{ excluded }}.
-      {% if result.repetitions %}Two-sided percentile bootstrap over independent recordings,
-      with {{ result.repetitions }} resamples and fixed group assignments.{% endif %}</p>
+<header>
+  <div class="wrap toolbar">
+    <strong class="brand"><svg aria-hidden="true" width="36" height="32" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M3 14v4M10 8v16M17 3v26M24 10v12M31 13v6"/></svg>Mondegrin</strong>
+    <details class="dataset">
+      <summary>{{ data.name }}</summary>
+      <div>Excluded empty references <b>{{ "{:,}".format(data.excluded) }}</b></div>
     </details>
-    <h3>Error examples by group</h3>
-    {% set aspect_id = loop.index %}
-    <nav class="tabs group-tabs" aria-label="{{ aspect.title }} example groups">
-      {% for label in result.groups %}
-        <a id="tab-{{ aspect_id }}-group-{{ loop.index }}" href="#aspect-{{ aspect_id }}-group-{{ loop.index }}">{{ label }}</a>
-      {% endfor %}
-    </nav>
-    {% for label, group in result.groups.items() %}
-      <div class="group-examples" id="aspect-{{ aspect_id }}-group-{{ loop.index }}">
-        <p>{{ label }} · Errors: {{ group.errors }}</p>
-        {% include "examples.html" %}
-      </div>
-    {% endfor %}
-  </section>
-  {% endfor %}
+    <div class="totals">Overall WER <strong id="overall"></strong><span id="count"></span></div>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>Enable JavaScript to explore this report.</noscript>
+  <div class="toolbar">
+    <h1>Word error rate by bucket</h1>
+    <div class="legend"><span>All</span><span>Filtered</span><span>Selected</span></div>
+  </div>
+  <div class="filters">
+    <span id="selection" role="status"></span>
+    <div id="chips"></div>
+    <button id="clear" hidden>Clear all</button>
+  </div>
+  <div id="plots"></div>
+  <section id="results" aria-label="Recordings with errors"></section>
 </main>
-<script>{% include "aspect-tabs.js" %}</script>
+<div id="tooltip" role="tooltip" hidden></div>
+<script id="dataset" type="application/json">{{ data|tojson }}</script>
+<script>
+"use strict";
+{% include "filter.js" %}
+{% include "recordings.js" %}
+{% include "dashboard.js" %}
+</script>
 </body>
 </html>

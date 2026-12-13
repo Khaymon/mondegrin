@@ -7,7 +7,8 @@ from mondegrin.records import Record
 class ReferenceLength(QuantileAspect):
     type: Literal["reference_length"] = "reference_length"
     title = "Reference length"
-    description = "Reference length is measured in words."
+    unit = "words"
+    ends = ("Fewer words", "More words")
 
     def measure(self, record: Record) -> int:
         return record.length
