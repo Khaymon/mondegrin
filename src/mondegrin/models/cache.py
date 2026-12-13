@@ -12,6 +12,29 @@ from pydantic import BaseModel, ValidationError
 
 from mondegrin.models.base import Model
 
+CREATE_TABLE = """
+    CREATE TABLE IF NOT EXISTS predictions (
+        row_hash TEXT NOT NULL,
+        model TEXT NOT NULL,
+        version TEXT NOT NULL,
+        settings_hash TEXT NOT NULL,
+        prediction TEXT NOT NULL,
+        PRIMARY KEY (row_hash, model, version, settings_hash)
+    ) WITHOUT ROWID
+"""
+
+SELECT_PREDICTION = """
+    SELECT prediction FROM predictions
+    WHERE row_hash = ? AND model = ? AND version = ? AND settings_hash = ?
+"""
+
+UPSERT_PREDICTION = """
+    INSERT INTO predictions (row_hash, model, version, settings_hash, prediction)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (row_hash, model, version, settings_hash)
+    DO UPDATE SET prediction = excluded.prediction
+"""
+
 
 class CacheKey(NamedTuple):
     row_hash: str
@@ -29,16 +52,7 @@ class ModelCache:
         )
         try:
             self._db.execute("PRAGMA journal_mode=WAL").fetchone()
-            self._db.execute("""
-                CREATE TABLE IF NOT EXISTS predictions (
-                    row_hash TEXT NOT NULL,
-                    model TEXT NOT NULL,
-                    version TEXT NOT NULL,
-                    settings_hash TEXT NOT NULL,
-                    prediction TEXT NOT NULL,
-                    PRIMARY KEY (row_hash, model, version, settings_hash)
-                ) WITHOUT ROWID
-            """)
+            self._db.execute(CREATE_TABLE)
         except sqlite3.Error:
             self.close()
             raise
@@ -54,26 +68,12 @@ class ModelCache:
 
     def load(self, key: CacheKey) -> str | None:
         with self._lock:
-            row = self._db.execute(
-                """
-                SELECT prediction FROM predictions
-                WHERE row_hash=? AND model=? AND version=? AND settings_hash=?
-            """,
-                key,
-            ).fetchone()
+            row = self._db.execute(SELECT_PREDICTION, key).fetchone()
         return row[0] if row else None
 
     def save(self, key: CacheKey, prediction: str) -> None:
         with self._lock:
-            self._db.execute(
-                """
-                INSERT INTO predictions (row_hash, model, version, settings_hash, prediction)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (row_hash, model, version, settings_hash)
-                DO UPDATE SET prediction=excluded.prediction
-            """,
-                (*key, prediction),
-            )
+            self._db.execute(UPSERT_PREDICTION, (*key, prediction))
 
     def close(self) -> None:
         self._db.close()
