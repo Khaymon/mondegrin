@@ -3,7 +3,6 @@
 import hashlib
 import json
 from abc import ABC, abstractmethod
-from collections.abc import Callable
 from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
@@ -28,11 +27,15 @@ def weights_digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-class Model(ABC):
+class Model[*Inputs](ABC):
     version: ClassVar[str]
     fields: ClassVar[frozenset[str]]
     settings: dict | None = None
     annotation_type: type[AudioAnnotations | TextAnnotations]
+
+    @abstractmethod
+    def annotate(self, *inputs: *Inputs) -> dict[str, object]:
+        """Compute the model's declared annotation fields."""
 
     def validate_result(self, result: dict) -> AudioAnnotations | TextAnnotations:
         if result.keys() != self.fields:
@@ -45,7 +48,7 @@ class Model(ABC):
     def predictions_path(self) -> Path:
         return Path(f"{type(self).__name__}.json")
 
-    def _cached(self, directory: Path, inputs: dict, run: Callable[[], dict]) -> dict:
+    def _cached(self, directory: Path, inputs: dict, *args: *Inputs) -> dict:
         path = directory / self.predictions_path
         parameters = {
             "model": f"{type(self).__module__}.{type(self).__qualname__}",
@@ -64,7 +67,7 @@ class Model(ABC):
         except (FileNotFoundError, ValueError):
             pass
 
-        result = self.validate_result(run())
+        result = self.validate_result(self.annotate(*args))
         predictions = result.model_dump(mode="json", include=self.fields)
         path.parent.mkdir(parents=True, exist_ok=True)
         with atomic_save(
@@ -74,14 +77,10 @@ class Model(ABC):
         return predictions
 
 
-class AudioModel(Model):
+class AudioModel(Model[np.ndarray]):
     audio_format: ClassVar[AudioFormat]
     device: Resource
     annotation_type = AudioAnnotations
-
-    @abstractmethod
-    def annotate(self, samples: np.ndarray) -> dict[str, object]:
-        """Compute this model's declared annotation fields."""
 
     def run(
         self, samples: np.ndarray, *, cache_dir: Path | None = None
@@ -97,15 +96,11 @@ class AudioModel(Model):
             "dtype": samples.dtype.str,
             "sha256": hashlib.sha256(np.ascontiguousarray(samples)).hexdigest(),
         }
-        return self._cached(cache_dir, inputs, lambda: self.annotate(samples))
+        return self._cached(cache_dir, inputs, samples)
 
 
-class TextModel(Model):
+class TextModel(Model[str, str]):
     annotation_type = TextAnnotations
-
-    @abstractmethod
-    def annotate(self, target: str, prediction: str) -> dict[str, object]:
-        """Compute annotations for one original transcript pair."""
 
     def run(
         self, target: str, prediction: str, *, cache_dir: Path | None = None
@@ -115,6 +110,4 @@ class TextModel(Model):
             self.validate_result(result)
             return result
         inputs = {"target": target, "prediction": prediction}
-        return self._cached(
-            cache_dir, inputs, lambda: self.annotate(target, prediction)
-        )
+        return self._cached(cache_dir, inputs, target, prediction)

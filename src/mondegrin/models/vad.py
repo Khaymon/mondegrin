@@ -4,11 +4,16 @@ from importlib.metadata import version
 from typing import ClassVar
 
 import numpy as np
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from silero_vad import get_speech_timestamps_sequence, load_silero_vad
 
 from mondegrin.audio import MONO_16K, AudioFormat
 from mondegrin.models.base import AudioModel, Resource
 from mondegrin.records import SpeechActivity
+
+
+class SileroVADSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MONDEGRIN_VAD_")
 
 
 class SileroVAD(AudioModel):
@@ -19,8 +24,12 @@ class SileroVAD(AudioModel):
     device = Resource.CPU
     fields: ClassVar[frozenset[str]] = frozenset({"speech_activity"})
 
-    def __init__(self):
-        self.settings = {"silero_vad_version": version("silero-vad")}
+    def __init__(self, settings: SileroVADSettings | None = None):
+        settings = settings or SileroVADSettings()
+        self.settings = {
+            **settings.model_dump(mode="json"),
+            "silero_vad_version": version("silero-vad"),
+        }
         self._model = load_silero_vad(sequence=True)
 
     def annotate(self, samples: np.ndarray) -> dict[str, object]:
