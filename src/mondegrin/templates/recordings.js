@@ -1,27 +1,77 @@
 const results = document.getElementById("results");
 const pageSize = 25;
 
-function alignment(edits) {
-  const box = element("div", null, "alignment");
-  // Each pair wraps as a unit so edits stay aligned even in the narrow inspector.
-  const key = element("div", null, "pair key");
-  key.append(element("span", "Reference"), element("span", "Prediction"));
-  box.append(key);
-  for (const [ref, hyp] of edits) {
-    const pair = element("div", null, "pair");
-    const change = ref === null ? "Insertion" : hyp === null ? "Deletion" : "Substitution";
-    for (const word of [ref, hyp]) {
-      const token = element("span", word ?? "—");
-      if (ref !== hyp) {
-        token.title = change;
-        token.className = word === null ? "gap" : "changed";
-      }
-      pair.append(token);
-    }
-    box.append(pair);
-  }
-  return box;
+function centerError(pair, behavior = "instant") {
+  const line = pair.parentElement;
+  const space = Math.max(0, line.clientWidth - pair.offsetWidth);
+  line.scrollTo({left: pair.offsetLeft - space / 2, behavior});
 }
+
+function alignment(edits) {
+  const line = element("div", null, "alignment");
+  line.tabIndex = 0;
+  line.setAttribute("role", "group");
+  line.setAttribute("aria-label", "Reference above prediction. Scroll horizontally.");
+  const errors = [];
+  for (let i = 0; i < edits.length;) {
+    const [ref, hyp] = edits[i];
+    if (ref === hyp) {
+      const pair = element("span", null, "pair");
+      pair.append(element("span", ref), element("span", hyp));
+      line.append(pair);
+      i++;
+      continue;
+    }
+
+    // Navigate a run of adjacent edits as one phrase, without changing WER.
+    const pair = element("button", null, "pair error");
+    const sides = [element("span"), element("span")];
+    while (i < edits.length && edits[i][0] !== edits[i][1]) {
+      const words = edits[i++];
+      const change = words[0] === null ? "Insertion" : words[1] === null ? "Deletion" : "Substitution";
+      words.forEach((word, side) => {
+        if (word === null) return;
+        const token = element("span", word);
+        token.title = change;
+        if (sides[side].hasChildNodes()) sides[side].append(" ");
+        sides[side].append(token);
+      });
+    }
+    for (const side of sides) if (!side.hasChildNodes()) side.textContent = "—";
+    pair.append(...sides);
+    pair.setAttribute("aria-label", "Reference: " + sides[0].textContent + ". Prediction: " + sides[1].textContent);
+    line.append(pair);
+    errors.push(pair);
+  }
+
+  const controls = element("div", null, "error-nav");
+  const previous = element("button", "‹ Previous error");
+  const next = element("button", "Next error ›");
+  const count = element("span");
+  count.setAttribute("role", "status");
+  controls.append(previous, count, next);
+  let current = 0;
+  function select(index) {
+    errors[current].removeAttribute("aria-current");
+    current = (index + errors.length) % errors.length;
+    errors[current].setAttribute("aria-current", "true");
+    count.textContent = (current + 1) + " of " + errors.length;
+    if (line.isConnected) centerError(errors[current], "auto");
+  }
+  errors.forEach((pair, index) => { pair.onclick = () => select(index); });
+  previous.onclick = () => select(current - 1);
+  next.onclick = () => select(current + 1);
+  previous.disabled = next.disabled = errors.length === 1;
+  select(0);
+  return [line, controls];
+}
+
+function centerVisibleErrors() {
+  for (const pair of results.querySelectorAll('.recordings .error[aria-current="true"]')) {
+    centerError(pair);
+  }
+}
+window.addEventListener("resize", centerVisibleErrors);
 
 function clock(seconds) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
@@ -111,7 +161,7 @@ function recording({line, clip}) {
   original.append(element("summary", "Original transcripts"),
     element("p", "Reference: " + clip.reference), element("p", "Prediction: " + clip.prediction));
   const content = element("div", null, "transcript");
-  content.append(alignment(clip.edits), original);
+  content.append(...alignment(clip.edits), original);
   article.append(player(clip), content);
   return article;
 }
@@ -134,11 +184,11 @@ function visibleRecordings() {
 
 function filterRecordings(rows, matches, matchedCount) {
   if (!results.childElementCount || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    showResults(rows, matches, matchedCount, 0);
+    showResults(rows, matches, matchedCount);
     return;
   }
   const before = visibleRecordings();
-  showResults(rows, matches, matchedCount, 0);
+  showResults(rows, matches, matchedCount);
   const after = visibleRecordings();
 
   for (const [key, {item, y}] of after) {
@@ -172,13 +222,10 @@ function filterRecordings(rows, matches, matchedCount) {
   }
 }
 
-function showResults(rows, matches, matchedCount, page) {
+function showResults(rows, matches, matchedCount) {
   for (const audio of results.querySelectorAll("audio")) audio.pause();
-  const start = page * pageSize;
-  const end = Math.min(start + pageSize, matches.length);
   const header = element("div", null, "toolbar");
   const title = element("h2", "Recordings with errors");
-  title.tabIndex = -1;
   header.append(title, element("span", matches.length.toLocaleString("en-US"), "badge"));
   const back = element("a", "Back to filters", "jump");
   back.href = "#filters";
@@ -192,23 +239,60 @@ function showResults(rows, matches, matchedCount, page) {
     results.append(element("p", message));
     return;
   }
+  const pages = element("div", null, "pages");
+  let start = 0;
+  function pageList() {
+    const list = element("div", null, "recordings");
+    for (const index of matches.slice(start, start + pageSize)) list.append(recording(rows[index]));
+    return list;
+  }
+  pages.append(pageList());
   if (matches.length > pageSize) {
     const pager = element("div", null, "pager");
-    const go = (label, delta, disabled) => {
-      const button = element("button", label);
-      button.disabled = disabled;
-      button.onclick = () => {
-        showResults(rows, matches, matchedCount, page + delta);
-        results.querySelector("h2").focus({preventScroll: true});
-        results.scrollIntoView({block: "nearest"});
-      };
-      return button;
-    };
-    pager.append(go("Previous", -1, start === 0), element("span", (start + 1) + "–" + end),
-      go("Next", 1, end === matches.length));
+    const previous = element("button", "Previous");
+    const next = element("button", "Next");
+    const range = element("span");
+    range.setAttribute("role", "status");
+    range.style.minWidth = (2 * String(matches.length).length + 1) + "ch";
+    function updatePager() {
+      const end = Math.min(start + pageSize, matches.length);
+      range.textContent = (start + 1) + "–" + end;
+      previous.disabled = start === 0;
+      next.disabled = end === matches.length;
+    }
+    function turn(direction) {
+      // Settle an interrupted push before starting the next one.
+      pages.querySelector(".outgoing")?.remove();
+      const old = pages.querySelector(".recordings");
+      for (const animation of old.getAnimations({subtree: true})) animation.cancel();
+      for (const audio of old.querySelectorAll("audio")) audio.pause();
+      const offset = header.getBoundingClientRect().bottom - pages.getBoundingClientRect().top;
+      start += direction * pageSize;
+      updatePager();
+      const list = pageList();
+      old.inert = true;
+      old.className = "outgoing";
+      old.style.top = -offset + "px";
+      pages.append(list);
+      results.scrollTop = 0;
+      if (results.getBoundingClientRect().top < 0) results.scrollIntoView({block: "start"});
+      centerVisibleErrors();
+
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        old.remove();
+        return;
+      }
+      const timing = {duration: 350, easing: "cubic-bezier(.25,.7,.25,1)"};
+      const slide = x => ({transform: "translateX(" + x + "%)"});
+      old.animate([slide(0), slide(-100 * direction)], timing).onfinish = () => old.remove();
+      list.animate([slide(100 * direction), slide(0)], timing);
+    }
+    previous.onclick = () => turn(-1);
+    next.onclick = () => turn(1);
+    updatePager();
+    pager.append(previous, range, next);
     header.append(pager);
   }
-  const list = element("div", null, "recordings");
-  for (const index of matches.slice(start, end)) list.append(recording(rows[index]));
-  results.append(list);
+  results.append(pages);
+  centerVisibleErrors();
 }

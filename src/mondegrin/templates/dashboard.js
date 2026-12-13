@@ -2,7 +2,6 @@ const {rows, aspects} = JSON.parse(document.getElementById("dataset").textConten
 const sizes = aspects.map(a => a.buckets.length);
 const selected = aspects.map(() => new Set());
 const baseline = aggregate(rows, sizes, selected);
-const tooltip = document.getElementById("tooltip");
 const clear = document.getElementById("clear");
 
 function element(tag, text, className) {
@@ -25,32 +24,6 @@ function spanLabel(bucket) {
   const percent = q => Number((100 * q).toPrecision(12));
   return percent(bucket.range.q0) + "–" + percent(bucket.range.q1) + "%";
 }
-
-function interval(bucket) {
-  const r = bucket.range;
-  if (!r || r.low === null) return "";
-  const scale = r.unit === "fraction" ? 100 : 1;
-  const unit = r.unit === "fraction" ? "%" : " " + r.unit;
-  const show = n => Number((n * scale).toPrecision(5));
-  const exact = show(r.low) === show(r.high) && r.low !== r.high;
-  const bounds = [r.low, r.high].map(n => exact ? n * scale : show(n));
-  return "\n" + (r.q0 === 0 ? "[" : "(") + bounds.join(", ") + "]" + unit;
-}
-
-function inspect(cell) {
-  tooltip.textContent = cell.getAttribute("aria-label");
-  tooltip.hidden = false;
-  const rect = cell.getBoundingClientRect();
-  const x = rect.left + (rect.width - tooltip.offsetWidth) / 2;
-  tooltip.style.left = Math.max(6, Math.min(x, innerWidth - tooltip.offsetWidth - 6)) + "px";
-  const y = rect.top - tooltip.offsetHeight - 8;
-  tooltip.style.top = (y < 6 ? rect.bottom + 8 : y) + "px";
-}
-
-function hideTooltip() { tooltip.hidden = true; }
-window.addEventListener("scroll", hideTooltip, true);
-window.addEventListener("resize", hideTooltip);
-document.addEventListener("pointerdown", hideTooltip);
 
 function toggle(axis, bin) {
   const filter = selected[axis];
@@ -84,7 +57,7 @@ function makePlot(aspect, axis) {
   plot.append(title);
   matrix.append(plot);
 
-  return aspect.buckets.map((bucket, bin) => {
+  return labels.map((label, bin) => {
     const cell = element("button", null, "bucket");
     cell.dataset.axis = axis;
     cell.dataset.bin = bin;
@@ -93,15 +66,10 @@ function makePlot(aspect, axis) {
     const value = element("span", null, "value");
     const size = element("span", null, "size");
     cell.append(value, size);
-    cell.onfocus = cell.onpointerenter = () => inspect(cell);
-    cell.onblur = cell.onpointerleave = hideTooltip;
-    cell.onclick = () => {
-      if (all.count) toggle(axis, bin);
-      inspect(cell);
-    };
-    plot.append(cell);
-    const description = aspect.title + " " + labels[bin] + interval(bucket)
+    const description = aspect.title + " " + label
       + "\nAll    " + rate(all) + "   " + count(all.count);
+    if (all.count) cell.onclick = () => toggle(axis, bin);
+    plot.append(cell);
     return {cell, value, size, description};
   });
 }
@@ -133,7 +101,6 @@ function drawPlots(filtered) {
 }
 
 function refresh() {
-  hideTooltip();
   const active = selected.some(s => s.size);
   const result = active ? aggregate(rows, sizes, selected) : baseline;
   clear.disabled = !active;
@@ -146,13 +113,11 @@ function resetFilters() {
   selected.forEach(s => s.clear());
   refresh();
   if (restoreFocus) matrix.querySelector('.bucket[aria-disabled="false"]')?.focus({preventScroll: true});
-  hideTooltip();
 }
 
 clear.onclick = resetFilters;
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || event.defaultPrevented) return;
-  if (clear.disabled) hideTooltip();
-  else resetFilters();
+  if (!clear.disabled) resetFilters();
 });
 refresh();
