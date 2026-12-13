@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, FiniteFloat, field_validator
 from pydantic_settings import SettingsConfigDict
 
 from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.base import AudioModel, AudioModelInput, ONNXSettings, Resource
+from mondegrin.models.base import AudioModel, AudioModelInput, ModelSettings, Resource
 
 WINDOW = 144_160
 GPU_PROVIDER_NAME = "CUDAExecutionProvider"
@@ -28,7 +28,7 @@ def _hop_count(sample_count: int) -> int:
     return int(sample_count // MONO_16K.rate - 9.01) + 1
 
 
-class DNSMOSSettings(ONNXSettings):
+class DNSMOSSettings(ModelSettings):
     model_config = SettingsConfigDict(
         env_prefix="MONDEGRIN_DNSMOS_", populate_by_name=True
     )

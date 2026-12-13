@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, FiniteFloat, field_validator
 from pydantic_settings import SettingsConfigDict
 
 from mondegrin.audio import MONO_16K, AudioFormat
-from mondegrin.models.base import AudioModel, AudioModelInput, ONNXSettings, Resource
+from mondegrin.models.base import AudioModel, AudioModelInput, ModelSettings, Resource
 
 WINDOW = 10 * MONO_16K.rate
 FRAME_STEP = 270
@@ -18,7 +18,7 @@ FIRST_BOUNDARY = 495 + FRAME_STEP // 2
 FRAME_COUNT = 1 + (WINDOW - 991) // FRAME_STEP
 
 
-class OverlapDetectorSettings(ONNXSettings):
+class OverlapDetectorSettings(ModelSettings):
     model_config = SettingsConfigDict(
         env_prefix="MONDEGRIN_OVERLAP_", populate_by_name=True
     )

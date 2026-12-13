@@ -19,7 +19,7 @@ class CacheTests(unittest.TestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.path = Path(directory) / "nested" / "predictions.sqlite3"
 
-    def test_digest_tracks_settings_and_weights(self):
+    def test_digest_tracks_only_declared_settings(self):
         weights = self.path.with_name("weights.onnx")
         weights.parent.mkdir()
         weights.write_bytes(b"first")
@@ -34,7 +34,7 @@ class CacheTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             settings.model_path = Path("other")
         weights.write_bytes(b"second")
-        self.assertNotEqual(
+        self.assertEqual(
             original, DNSMOSSettings(model_path=weights, device="cpu").digest
         )
 

@@ -1,9 +1,8 @@
 """Local speech activity detection with Silero VAD."""
 
-from importlib.metadata import version
 from typing import ClassVar
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel
 from pydantic_settings import SettingsConfigDict
 from silero_vad import get_speech_timestamps_sequence, load_silero_vad
 
@@ -14,11 +13,6 @@ from mondegrin.records import SpeechActivity
 
 class SileroVADSettings(ModelSettings):
     model_config = SettingsConfigDict(env_prefix="MONDEGRIN_VAD_")
-
-    @computed_field
-    @property
-    def silero_version(self) -> str:
-        return version("silero-vad")
 
 
 class SileroVADOutput(BaseModel):

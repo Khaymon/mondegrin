@@ -5,11 +5,10 @@ import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import AudioFormat
@@ -30,16 +29,6 @@ class ModelSettings(BaseSettings):
             self.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
         )
         return hashlib.sha256(payload.encode()).hexdigest()
-
-
-class ONNXSettings(ModelSettings):
-    model_path: Path
-
-    @computed_field
-    @property
-    def weights_hash(self) -> str:
-        with self.model_path.open("rb") as stream:
-            return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 @dataclass(frozen=True, slots=True)

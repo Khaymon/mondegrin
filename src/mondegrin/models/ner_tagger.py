@@ -1,13 +1,10 @@
 """Detect English reference names and score their recovery in predictions."""
 
-import json
 from bisect import bisect_left, bisect_right
-from importlib.metadata import PackageNotFoundError, version
-from pathlib import Path
 from typing import ClassVar
 
 import spacy
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel
 from pydantic_settings import SettingsConfigDict
 
 from mondegrin.alignment import align, word_matches, words
@@ -49,17 +46,6 @@ class NERTaggerSettings(ModelSettings):
     model_config = SettingsConfigDict(env_prefix="MONDEGRIN_NER_TAGGER_")
 
     model: str = "en_core_web_sm"
-
-    @computed_field
-    @property
-    def model_version(self) -> str:
-        metadata = Path(self.model) / "meta.json"
-        if metadata.is_file():
-            return json.loads(metadata.read_text(encoding="utf-8"))["version"]
-        try:
-            return version(self.model)
-        except PackageNotFoundError:
-            raise ValueError(f"Missing spaCy model: {self.model}") from None
 
 
 def load_tagger(model: str):
