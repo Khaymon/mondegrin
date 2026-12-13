@@ -49,33 +49,76 @@ def fixture(output):
 def check_filters(page, output):
     fixture(output)
     page.goto(output.as_uri())
-    bars = page.locator("button[data-axis]")
-    assert bars.count() == 7
-    empty = bars.nth(2)
+    cells = page.locator("button[data-axis]")
+    assert cells.count() == 7
+    empty = cells.nth(2)
     assert empty.is_disabled()
+    color = "cell => getComputedStyle(cell).backgroundColor"
+    empty_color = empty.evaluate(color)
+    expect(empty.locator(".value")).to_have_text("—")
+    expect(empty.locator(".size")).to_have_text("0")
+    expect(page.locator(".headings")).to_have_count(2)
+    expect(page.locator(".headings").first).to_contain_text("Group 2")
+    expect(page.locator(".headings").last).not_to_contain_text("Group 2")
+    expect(cells.first.locator(".value")).to_have_text("37.5%")
+    expect(cells.first.locator(".size")).to_have_text("3")
+    high_color = cells.first.evaluate(color)
     empty.tap(force=True)
     expect(page.locator("#tooltip")).to_contain_text("Group 2", timeout=1000)
     expect(empty).to_have_attribute("aria-pressed", "false")
-    bars.nth(1).focus()
+    cells.nth(1).focus()
     page.keyboard.press("Tab")
     expect(empty).to_be_focused()
     expect(page.locator("#tooltip")).to_contain_text("0 recordings")
     page.keyboard.press("Space")
     expect(page.locator("#chips button")).to_have_count(0)
     expect(page.locator("#overall")).to_have_text("45.45%")
-    bars.first.click()
-    bars.nth(3).press("Space")
-    expect(bars.nth(3)).to_be_focused()
+    cells.first.click()
+    cells.nth(3).press("Space")
+    expect(cells.nth(3)).to_be_focused()
     expect(page.locator("#selection")).to_contain_text("50.00%")
     expect(page.locator("#selection")).to_contain_text("2 recordings")
     expect(page.locator("#chips button")).to_have_count(2)
-    bars.nth(6).hover()
+    cells.nth(6).hover()
     expect(page.locator("#tooltip")).to_contain_text("0.00%")
-    bars.nth(5).press("Enter")
-    expect(bars.first).to_have_accessible_name(re.compile("200.00%"))
-    assert float(page.locator(".ceiling").first.inner_text().strip("%")) >= 200
+    expect(cells.nth(6).locator(".value")).to_have_text("0.0%")
+    expect(cells.nth(6).locator(".size")).to_have_text("1")
+    assert cells.nth(6).evaluate(color) != empty_color
+    cells.nth(5).press("Enter")
+    expect(cells.first).to_have_accessible_name(re.compile("200.00%"))
+    expect(cells.first.locator(".value")).to_have_text("200.0%")
+    assert cells.first.evaluate(color) == high_color
     page.locator("#clear").click()
     expect(page.locator("#chips button")).to_have_count(0)
+    cells.first.click()
+    cells.nth(4).click()
+    missing = cells.nth(5)
+    missing.hover()
+    expect(page.locator("#tooltip")).to_contain_text("No matching recordings")
+    assert missing.evaluate(color) == empty_color
+    expect(missing.locator(".size")).to_have_text("0")
+    expect(missing).to_have_accessible_name(re.compile("All.*100.00%"))
+
+
+def check_transition(page, output):
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(output.as_uri())
+    colors = page.evaluate("""async () => {
+        const cells = document.querySelectorAll('.bucket');
+        const color = () => getComputedStyle(cells[6]).backgroundColor;
+        const samples = [color()];
+        cells[0].click();
+        cells[3].click();
+        const start = performance.now();
+        while (performance.now() - start < 500) {
+            await new Promise(requestAnimationFrame);
+            samples.push(color());
+        }
+        return samples;
+    }""")
+    assert len(set(colors)) > 2
+    assert colors[-1] != colors[0]
+    page.emulate_media(reduced_motion="reduce")
 
 
 def check_recordings(page, output):
@@ -120,20 +163,20 @@ def check_recordings(page, output):
         "document.querySelectorAll('audio')[1].currentTime > 0", timeout=3000
     )
     expect(entries.nth(1)).not_to_contain_text("Audio unavailable", timeout=1000)
-    bars = page.locator("button[data-axis]")
-    bars.first.click()
+    cells = page.locator("button[data-axis]")
+    cells.first.click()
     page.get_by_role("button", name="Next", exact=True).click()
     assert entries.count() == 2
     assert entries.first.get_attribute("data-line") == "26"
     entries.first.locator(".play").click()
     page.wait_for_function("!document.querySelector('audio').paused")
     player = page.locator("audio").first.element_handle()
-    bars.last.click()
+    cells.last.click()
     assert player.evaluate("a=>a.paused")
     expect(page.locator("#results")).to_contain_text("No matching recordings")
     page.locator("#clear").click()
     assert entries.first.get_attribute("data-line") == "1"
-    bars.last.tap()
+    cells.last.tap()
     expect(page.locator("#results")).to_contain_text("No errors")
     aspect = ReferenceLength()
     output.write_text(
@@ -163,26 +206,38 @@ def check_layout(page, output):
             )
         )
         page.goto(output.as_uri())
-        for width, columns in [(1440, 4), (1280, 4), (900, 2), (390, 1)]:
+        expect(page.locator(".headings")).to_have_count(1)
+        expect(page.locator(".headings")).to_contain_text(
+            "0–10%" if bins == 10 else "0–1%"
+        )
+        for width in [1440, 1280, 900, 390]:
             page.set_viewport_size({"width": width, "height": 900})
-            assert (
-                page.locator(".plot").evaluate_all(
-                    "p=>new Set(p.map(n=>n.offsetLeft)).size"
-                )
-                == columns
-            )
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            if bins == 10:
-                assert page.locator(".scroll").first.evaluate(
-                    "s=>s.scrollWidth <= s.clientWidth"
-                ), width
+            matrix = page.locator("#plots")
+            if width >= 1280:
+                assert (
+                    matrix.bounding_box()["x"] + matrix.bounding_box()["width"]
+                    <= page.locator("#results").bounding_box()["x"]
+                )
+                if bins == 10:
+                    assert matrix.evaluate("s=>s.scrollWidth <= s.clientWidth")
+                    assert page.locator(".bucket").last.bounding_box()["y"] < 850
             page.screenshot(path=output.with_name(f"layout-{bins}-{width}.png"))
-        last = page.locator(".plot").first.locator(".bar").last
+        page.locator("#jump-results").click(timeout=1500)
+        expect(page.locator("#results h2")).to_be_in_viewport()
+        page.get_by_role("link", name="Back to filters").click()
+        expect(page.locator("#selection")).to_be_in_viewport()
+        last = page.locator(".plot").first.locator(".bucket").last
         last.tap()
         expect(last).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#tooltip")).to_contain_text("words")
         assert page.locator("article").first.get_attribute("data-line") == str(bins)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator(".alignment").first.evaluate(
+            "s=>s.scrollWidth <= s.clientWidth"
+        )
+        if bins == 100:
+            assert page.locator(".alignment").first.bounding_box()["height"] > 100
 
 
 def check_real(page, output):
@@ -190,18 +245,18 @@ def check_real(page, output):
     page.goto(output.resolve().as_uri())
     page.wait_for_selector("#results article")
     load = page.evaluate("performance.now()")
-    assert page.locator(".bar").count() == 80
+    assert page.locator(".bucket").count() == 80
     assert page.evaluate(
         "[baseline.total.count,baseline.total.errors,baseline.total.words]"
     ) == [19870, 50708, 404103]
     expect(page.locator("#overall")).to_have_text("12.55%")
     samples = page.evaluate("""async () => {
       const frame = () => new Promise(requestAnimationFrame);
-      const bar = document.querySelector('.bar[aria-disabled=false]');
+      const cell = document.querySelector('.bucket[aria-disabled=false]');
       const times = [];
       for(let i=0;i<30;i++){
         const start=performance.now();
-        bar.click();
+        cell.click();
         await frame();
         await frame();
         times.push(performance.now()-start);
@@ -228,6 +283,7 @@ def main():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         check_filters(page, Path(tmp) / "report.html")
+        check_transition(page, Path(tmp) / "report.html")
         check_recordings(page, Path(tmp) / "clips.html")
         check_layout(page, Path(tmp) / "plots.html")
         if len(sys.argv) > 1:

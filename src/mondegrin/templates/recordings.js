@@ -3,27 +3,23 @@ const pageSize = 25;
 
 function alignment(edits) {
   const box = element("div", null, "alignment");
-  const table = element("table");
-  const lines = ["Reference", "Prediction"].map(label => {
-    const line = table.insertRow();
-    const header = element("th", label);
-    header.scope = "row";
-    line.append(header);
-    return line;
-  });
+  // Each pair wraps as a unit so edits stay aligned even in the narrow inspector.
+  const key = element("div", null, "pair key");
+  key.append(element("span", "Reference"), element("span", "Prediction"));
+  box.append(key);
   for (const [ref, hyp] of edits) {
+    const pair = element("div", null, "pair");
     const change = ref === null ? "Insertion" : hyp === null ? "Deletion" : "Substitution";
-    [ref, hyp].forEach((word, i) => {
-      const cell = lines[i].insertCell();
-      cell.textContent = word ?? "—";
+    for (const word of [ref, hyp]) {
+      const token = element("span", word ?? "—");
       if (ref !== hyp) {
-        cell.title = change;
-        cell.setAttribute("aria-label", change + ", " + (word ?? "gap"));
-        cell.className = word === null ? "gap" : "changed";
+        token.title = change;
+        token.className = word === null ? "gap" : "changed";
       }
-    });
+      pair.append(token);
+    }
+    box.append(pair);
   }
-  box.append(table);
   return box;
 }
 
@@ -77,7 +73,11 @@ function showResults(rows, matches, matchedCount, page) {
   const title = element("h2", "Recordings with errors");
   title.tabIndex = -1;
   header.append(title, element("span", matches.length.toLocaleString("en-US"), "badge"));
+  const back = element("a", "Back to filters", "jump");
+  back.href = "#filters";
+  header.append(back);
   results.replaceChildren(header);
+  results.scrollTop = 0;
   if (!matches.length) {
     const message = !rows.length ? "No recordings to analyze. Check the reference text."
       : !matchedCount ? "No matching recordings. Remove a filter or clear all."
@@ -93,7 +93,7 @@ function showResults(rows, matches, matchedCount, page) {
       button.onclick = () => {
         showResults(rows, matches, matchedCount, page + delta);
         results.querySelector("h2").focus({preventScroll: true});
-        results.scrollIntoView();
+        results.scrollIntoView({block: "nearest"});
       };
       return button;
     };
