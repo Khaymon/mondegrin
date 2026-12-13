@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import Callable
 from functools import cached_property
+from os import environ
 from pathlib import Path
 from threading import Lock
 from typing import NamedTuple
@@ -48,20 +49,13 @@ class ModelCacheSettings(BaseSettings):
         env_prefix="MONDEGRIN_CACHE_", env_ignore_empty=True
     )
 
-    path: Path | None = None
     timeout: NonNegativeFloat = 30
     batch_size: PositiveInt = 128
 
-    def path_for_dataset(self, dataset: Path) -> Path:
-        if self.path is not None:
-            return self.path.expanduser()
-        return dataset.parent / ".mondegrin-cache.sqlite3"
-
 
 class ModelCache:
-    def __init__(self, dataset: Path, settings: ModelCacheSettings | None = None):
+    def __init__(self, path: Path, settings: ModelCacheSettings | None = None):
         self.settings = settings or ModelCacheSettings()
-        path = self.settings.path_for_dataset(dataset)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = Lock()
         self._pending: dict[CacheKey, str] = {}
@@ -77,6 +71,15 @@ class ModelCache:
         except sqlite3.Error:
             self.close()
             raise
+
+    @classmethod
+    def for_dataset(cls, path: Path) -> "ModelCache":
+        configured = environ.get("MONDEGRIN_CACHE_PATH")
+        return cls(
+            Path(configured).expanduser()
+            if configured
+            else path.parent / ".mondegrin-cache.sqlite3"
+        )
 
     def load(self, key: CacheKey) -> str | None:
         with self._lock:

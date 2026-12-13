@@ -29,10 +29,6 @@ class CacheTests(unittest.TestCase):
             settings = ModelCacheSettings()
             self.assertEqual(settings.batch_size, 128)
             self.assertEqual(settings.timeout, 30)
-            self.assertEqual(
-                settings.path_for_dataset(Path("data/sample.jsonl")),
-                Path("data/.mondegrin-cache.sqlite3"),
-            )
             with self.assertRaises(ValidationError):
                 ModelCacheSettings(batch_size=0)
             with self.assertRaises(ValidationError):
@@ -41,14 +37,20 @@ class CacheTests(unittest.TestCase):
     def test_cache_environment(self):
         with patch.dict(
             os.environ,
-            MONDEGRIN_CACHE_PATH=str(self.path),
             MONDEGRIN_CACHE_BATCH_SIZE="2",
             MONDEGRIN_CACHE_TIMEOUT="1.5",
         ):
             settings = ModelCacheSettings()
             self.assertEqual(settings.timeout, 1.5)
             self.assertEqual(settings.batch_size, 2)
-            self.assertEqual(settings.path_for_dataset(Path("sample.jsonl")), self.path)
+
+    def test_default_cache_path(self):
+        dataset = self.path.with_name("sample.jsonl")
+        with (
+            patch.dict(os.environ, clear=True),
+            closing(ModelCache.for_dataset(dataset)),
+        ):
+            self.assertTrue(dataset.with_name(".mondegrin-cache.sqlite3").is_file())
 
     def test_digest_tracks_only_declared_settings(self):
         weights = self.path.with_name("weights.onnx")
@@ -76,7 +78,7 @@ class CacheTests(unittest.TestCase):
         digest = ModelSettings().digest
         with (
             patch.dict(os.environ, MONDEGRIN_CACHE_PATH=str(self.path)),
-            closing(ModelCache(Path("data.jsonl"))) as cache,
+            closing(ModelCache.for_dataset(Path("data.jsonl"))) as cache,
         ):
             wrapper = CachedModelWrapper(
                 cache, "overlap", "1", digest, factory, OverlapDetectorOutput
@@ -86,8 +88,7 @@ class CacheTests(unittest.TestCase):
                 wrapper.run("second", Mock())
             factory.assert_called_once_with()
 
-        settings = ModelCacheSettings(path=self.path)
-        with closing(ModelCache(Path("data.jsonl"), settings)) as cache:
+        with closing(ModelCache(self.path)) as cache:
             factory = Mock()
             factory.return_value.run.return_value = output
             wrapper = CachedModelWrapper(
@@ -106,10 +107,10 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(get_input.call_count, 2)
 
     def test_concurrent_writes_commit_at_batch_boundary_and_close(self):
-        settings = ModelCacheSettings(path=self.path, batch_size=16)
+        settings = ModelCacheSettings(batch_size=16)
         keys = [CacheKey(str(i), "vad", "1", "settings") for i in range(17)]
-        with closing(ModelCache(Path("data.jsonl"), settings)) as reader:
-            with closing(ModelCache(Path("data.jsonl"), settings)) as cache:
+        with closing(ModelCache(self.path, settings)) as reader:
+            with closing(ModelCache(self.path, settings)) as cache:
 
                 def write(key):
                     cache.save(key, key.row_hash)
