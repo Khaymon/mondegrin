@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 from boltons.fileutils import atomic_save
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from mondegrin.audio import AudioFormat
 from mondegrin.records import AudioAnnotations, TextAnnotations
@@ -23,7 +23,7 @@ class Resource(StrEnum):
 
 
 class AudioModelInput(BaseModel):
-    format: AudioFormat
+    audio_format: AudioFormat = Field(serialization_alias="format")
     device: Resource
     shape: tuple[int, ...]
     dtype: str
@@ -70,7 +70,7 @@ class Model[*Inputs](ABC):
             "version": self.version,
             "settings": self.settings,
             "fields": sorted(self.fields),
-            "inputs": inputs.model_dump(mode="json"),
+            "inputs": inputs.model_dump(mode="json", by_alias=True),
         }
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
@@ -105,7 +105,7 @@ class AudioModel(Model[np.ndarray]):
             self.validate_result(result)
             return result
         inputs = AudioModelInput(
-            format=self.audio_format,
+            audio_format=self.audio_format,
             device=self.device,
             shape=samples.shape,
             dtype=samples.dtype.str,
