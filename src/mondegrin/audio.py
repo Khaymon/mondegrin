@@ -18,7 +18,7 @@ class AudioFormat:
 MONO_16K = AudioFormat(rate=16_000, mono=True)
 
 
-class AudioRecording:
+class AudioProvider:
     """Share decoded audio and derived formats for the lifetime of one row."""
 
     def __init__(self, path: Path):

@@ -11,14 +11,14 @@ from typing import Literal
 from pydantic import BaseModel, NonNegativeInt, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from mondegrin.audio import AudioRecording
+from mondegrin.audio import AudioProvider
 from mondegrin.records import Annotations, Record
 
 
 @dataclass(frozen=True, slots=True)
 class InferenceTask:
     group: Literal["audio", "text"]
-    run: Callable[[Record, AudioRecording], BaseModel]
+    run: Callable[[Record, AudioProvider], BaseModel]
 
 
 class PoolSettings(BaseSettings):
@@ -53,7 +53,7 @@ class InferencePool(ExitStack):
         self._failure_lock = Lock()
 
     def _run(self, record: Record) -> Annotations:
-        audio = AudioRecording(record.audio)
+        audio = AudioProvider(record.audio)
         fields = {"audio": {}, "text": {}}
         for task in self.tasks:
             with self._model_locks[id(task)]:

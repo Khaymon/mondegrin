@@ -5,7 +5,7 @@ from unittest.mock import patch
 import numpy as np
 from scipy.signal import resample_poly
 
-from mondegrin.audio import MONO_16K, AudioFormat, AudioRecording
+from mondegrin.audio import MONO_16K, AudioFormat, AudioProvider
 
 
 class AudioTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class AudioTests(unittest.TestCase):
         frames = np.arange(1600, dtype=np.float32).reshape(800, 2)
         native = AudioFormat(None, False)
         with patch("mondegrin.audio.sf.read", return_value=(frames, 8000)) as read:
-            recording = AudioRecording(Path("stereo.wav"))
+            recording = AudioProvider(Path("stereo.wav"))
             mono = recording.samples(MONO_16K)
             self.assertIs(mono, recording.samples(MONO_16K))
             stereo = recording.samples(native)

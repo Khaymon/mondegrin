@@ -6,7 +6,7 @@ from functools import partial
 
 from pydantic import BaseModel
 
-from mondegrin.audio import AudioRecording
+from mondegrin.audio import AudioProvider
 from mondegrin.models.base import (
     AudioModel,
     AudioModelInput,
@@ -52,14 +52,14 @@ def _build_task(
     if issubclass(model, AudioModel):
         fmt = model.audio_format
 
-        def run_audio(record: Record, audio: AudioRecording) -> BaseModel:
+        def run_audio(record: Record, audio: AudioProvider) -> BaseModel:
             return wrapper.run(
                 record.digest, lambda: AudioModelInput(audio.samples(fmt))
             )
 
         return InferenceTask("audio", run_audio)
 
-    def run_text(record: Record, _audio: AudioRecording) -> BaseModel:
+    def run_text(record: Record, _audio: AudioProvider) -> BaseModel:
         return wrapper.run(
             record.digest,
             lambda: TextModelInput(record.reference, record.prediction),

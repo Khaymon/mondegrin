@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from mondegrin.audio import MONO_16K, AudioRecording
+from mondegrin.audio import MONO_16K, AudioProvider
 from mondegrin.models.base import AudioModelInput
 from mondegrin.models.dnsmos import CPU_PROVIDER_NAME, DNSMOS, DNSMOSSettings
 
@@ -78,7 +78,7 @@ class BackgroundNoiseTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp, "short.wav")
             sf.write(path, np.full((800, 2), 0.25), 8000)
-            samples = AudioRecording(path).samples(MONO_16K)
+            samples = AudioProvider(path).samples(MONO_16K)
         scorer = object.__new__(DNSMOS)
         snapshot = samples.copy()
         with patch.object(scorer, "_score_window", return_value=(1, 2, 3)):
@@ -91,12 +91,12 @@ class BackgroundNoiseTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "short.wav"
             sf.write(path, np.zeros((800, 2)), 8000)
-            samples = AudioRecording(path).samples(MONO_16K)
+            samples = AudioProvider(path).samples(MONO_16K)
             scores = scorer.run(AudioModelInput(samples=samples))
             self.assertTrue(np.isfinite(list(scores.model_dump().values())).all())
             sf.write(path, np.zeros(0), 16000)
             with self.assertRaisesRegex(ValueError, "Zero-duration"):
-                AudioRecording(path).samples(MONO_16K)
+                AudioProvider(path).samples(MONO_16K)
 
     def test_matches_upstream_bak_for_repeated_and_multiwindow_audio(self):
         scorer = self.real_scorer()
@@ -109,7 +109,7 @@ class BackgroundNoiseTests(unittest.TestCase):
                     sf.write(
                         path, 0.3 * np.sin(2 * np.pi * 440 * t) * np.exp(-t / 2), 16000
                     )
-                    samples = AudioRecording(path).samples(MONO_16K)
+                    samples = AudioProvider(path).samples(MONO_16K)
                     scores = scorer.run(AudioModelInput(samples=samples))
                     self.assertAlmostEqual(
                         scores.background_noise_bak, expected, places=4
