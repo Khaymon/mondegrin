@@ -72,12 +72,12 @@ def check_filters(page, output):
     expect(cells.first.locator(".size")).to_have_text("3")
     high_color = cells.first.evaluate(color)
     empty.tap(force=True)
-    expect(page.locator("#tooltip")).to_contain_text("Group 2", timeout=1000)
+    expect(empty).to_have_accessible_name(re.compile("Group 2"))
     expect(empty).to_have_attribute("aria-pressed", "false")
     cells.nth(1).focus()
     page.keyboard.press("Tab")
     expect(empty).to_be_focused()
-    expect(page.locator("#tooltip")).to_contain_text("0 recordings")
+    expect(page.get_by_role("tooltip")).to_have_count(0)
     page.keyboard.press("Space")
     expect(pressed).to_have_count(0)
     expect(page.locator("header .totals, #overall, #count")).to_have_count(0)
@@ -89,7 +89,7 @@ def check_filters(page, output):
     expect(label).to_be_hidden()
     assert cells.first.bounding_box() == origin
     cells.nth(6).hover()
-    expect(page.locator("#tooltip")).to_contain_text("0.00%")
+    expect(page.locator('[role="tooltip"], .bucket[title]')).to_have_count(0)
     expect(cells.nth(6).locator(".value")).to_have_text("0.0%")
     expect(cells.nth(6).locator(".size")).to_have_text("1")
     assert cells.nth(6).evaluate(color) != empty_color
@@ -106,7 +106,7 @@ def check_filters(page, output):
     cells.nth(4).click()
     missing = cells.nth(5)
     missing.hover()
-    expect(page.locator("#tooltip")).to_contain_text("No matching recordings")
+    expect(page.get_by_role("tooltip")).to_have_count(0)
     assert missing.evaluate(color) == empty_color
     expect(missing.locator(".size")).to_have_text("0")
     expect(missing).to_have_accessible_name(re.compile("All.*100.00%"))
@@ -194,6 +194,56 @@ def check_transition(page, output):
     )
 
 
+def check_pagination(page):
+    page.emulate_media(reduced_motion="no-preference")
+    for width in [1440, 390]:
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator("#results").evaluate("el => el.scrollIntoView()")
+        for direction in [1, -1]:
+            movement = page.evaluate(
+                """direction => {
+                const buttons = document.querySelectorAll('.pager button');
+                const button = buttons[direction === 1 ? 1 : 0];
+                const x = button.getBoundingClientRect().left;
+                button.click();
+                const old = document.querySelector('.outgoing');
+                const incoming = document.querySelector('.recordings');
+                for (const list of [old, incoming]) {
+                    const slide = list.getAnimations()[0];
+                    slide.pause();
+                    slide.currentTime = 175;
+                }
+                const origin = document.querySelector('.pages').getBoundingClientRect().left;
+                return [old.inert, button.getBoundingClientRect().left - x,
+                        old.getBoundingClientRect().left - origin,
+                        incoming.getBoundingClientRect().left - origin];
+            }""",
+                direction,
+            )
+            inert, shift, outgoing, incoming = movement
+            assert inert and shift == 0
+            assert outgoing * direction < 0 < incoming * direction
+            page.evaluate("""() => {
+                for (const a of document.querySelector('.pages').getAnimations({subtree:true}))
+                    a.finish();
+            }""")
+            expect(page.locator(".outgoing")).to_have_count(0)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.evaluate("""() => {
+            const [prev, next] = document.querySelectorAll('.pager button');
+            next.click();
+            prev.click();
+            next.click();
+        }""")
+        expect(page.locator(".recordings article")).to_have_count(2)
+        page.locator(".bucket").first.evaluate("button => button.click()")
+        expect(page.locator(".outgoing")).to_have_count(0)
+        expect(page.locator(".recordings article")).to_have_count(25)
+        page.locator("#clear").evaluate("button => button.click()")
+    page.emulate_media(reduced_motion="reduce")
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+
 def check_recordings(page, output):
     audio = output.with_name("test #ю.wav")
     with wave.open(str(audio), "wb") as stream:
@@ -211,20 +261,35 @@ def check_recordings(page, output):
         )
         for i in range(1, 29)
     ]
-    rows[0].prediction = raw
+    rows[0].reference = "start " + "yes " * 40 + "three hundred"
+    rows[0].prediction = raw + " " + "yes " * 40 + "300"
     rows[2].prediction = ""
     groups = Partition(groups={"First": rows[:-1], "Last": rows[-1:]})
     data = build_data("data", rows, [(ReferenceLength(), groups)] * 2, 0, output)
     output.write_text(render(data))
     page.goto(output.as_uri())
+    check_pagination(page)
+    page.reload()
     entries = page.locator("#results article")
     assert entries.count() == 25
     assert page.locator("audio[src],img").count() == 0
     assert entries.first.get_attribute("data-line") == "1"
+    for width in [390, 1440]:
+        page.set_viewport_size({"width": width, "height": 900})
+        sizes = entries.evaluate_all("""cards => cards.slice(0, 3).map(card => {
+            const line = card.querySelector('.alignment');
+            return [line.scrollWidth > line.clientWidth, card.getBoundingClientRect().height,
+                    line.scrollHeight > line.clientHeight];
+        })""")
+        assert [overflow for overflow, _, _ in sizes] == [True, False, False]
+        assert len({height for _, height, _ in sizes}) == 1
+        assert not any(vertical for _, _, vertical in sizes)
     entries.first.locator("summary").click()
     expect(entries.first).to_contain_text(raw)
     for edit in ["Insertion", "Deletion", "Substitution"]:
         assert page.locator(f'[title="{edit}"]').count()
+    expect(entries.nth(1).locator(".error-nav button").first).to_be_disabled()
+    expect(entries.nth(1).locator(".error-nav button").last).to_be_disabled()
     player = entries.first.locator(".media")
     play = player.locator(".play")
     seek = player.get_by_role("slider")
@@ -237,6 +302,24 @@ def check_recordings(page, output):
     expect(play).to_have_accessible_name(re.compile("^Pause "))
     assert player.bounding_box()["height"] == height
     assert page.locator("audio[controls]").count() == 0
+    line = entries.first.locator(".alignment")
+    nav = entries.first.locator(".error-nav")
+    current = line.locator('[aria-current="true"]')
+    expect(nav.get_by_role("status")).to_have_text("1 of 2")
+    scroll = page.evaluate("[scrollY, results.scrollTop]")
+    nav.get_by_text("Previous error", exact=False).click()
+    expect(current).to_contain_text("three hundred")
+    expect(nav.get_by_role("status")).to_have_text("2 of 2")
+    assert line.evaluate("el => el.scrollLeft > 0")
+    assert current.evaluate("""el => {
+        const bar = getComputedStyle(el, '::after');
+        return parseFloat(bar.height) > 0 && parseFloat(bar.bottom) < -parseFloat(bar.height);
+    }""")
+    nav.get_by_text("Next error", exact=False).click()
+    expect(nav.get_by_role("status")).to_have_text("1 of 2")
+    assert line.evaluate("el => el.scrollLeft === 0")
+    assert page.evaluate("[scrollY, results.scrollTop]") == scroll
+    assert player.locator("audio").evaluate("a=>!a.paused")
     play.click()
     expect(play).to_have_accessible_name(re.compile("^Play "))
     seek.press("Home")
@@ -319,14 +402,21 @@ def check_layout(page, output):
         last = page.locator(".plot").first.locator(".bucket").last
         last.tap()
         expect(last).to_have_attribute("aria-pressed", "true")
-        expect(page.locator("#tooltip")).to_contain_text("words")
+        expect(page.get_by_role("tooltip")).to_have_count(0)
+        expect(last).to_have_accessible_name(
+            re.compile(f"Reference length {100 - 100 // bins}–100%")
+        )
         assert page.locator("article").first.get_attribute("data-line") == str(bins)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        assert page.locator(".alignment").first.evaluate(
-            "s=>s.scrollWidth <= s.clientWidth"
-        )
+        line = page.locator(".alignment").first
+        assert line.bounding_box()["height"] < 80
         if bins == 100:
-            assert page.locator(".alignment").first.bounding_box()["height"] > 100
+            assert line.evaluate("s=>s.scrollWidth > s.clientWidth && s.scrollLeft > 0")
+            assert line.evaluate("""el => {
+                const bounds = el.getBoundingClientRect();
+                const error = el.querySelector('[aria-current]').getBoundingClientRect();
+                return error.left >= bounds.left && error.right <= bounds.right;
+            }""")
         reset = page.get_by_role("button", name="Reset filters")
         expect(reset).to_be_in_viewport()
         position = last.bounding_box()
@@ -369,7 +459,7 @@ def check_real(page, output):
 
 def main():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(ignore_default_args=["--hide-scrollbars"])
         page = browser.new_page(
             viewport={"width": 1440, "height": 900},
             offline=True,
