@@ -15,6 +15,19 @@ from mondegrin.models.pool import InferencePool, PoolSettings
 
 
 class InferenceTests(unittest.TestCase):
+    def test_dataset_cache_directory(self):
+        dataset = Path("data/records.jsonl")
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(PoolSettings().cache_dir)
+            self.assertEqual(
+                PoolSettings.for_dataset(dataset).cache_dir,
+                dataset.parent / ".mondegrin-cache",
+            )
+            os.environ["MONDEGRIN_POOL_CACHE_DIR"] = "custom"
+            self.assertEqual(
+                PoolSettings.for_dataset(dataset).cache_dir, Path("custom")
+            )
+
     def test_pool_settings(self):
         with patch.dict(
             os.environ,

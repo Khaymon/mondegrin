@@ -21,6 +21,14 @@ class PoolSettings(BaseSettings):
 
     queue_size: NonNegativeInt = 2
     num_workers: PositiveInt = 2
+    cache_dir: Path | None = None
+
+    @classmethod
+    def for_dataset(cls, path: Path) -> "PoolSettings":
+        settings = cls()
+        if settings.cache_dir is None:
+            settings.cache_dir = path.parent / ".mondegrin-cache"
+        return settings
 
 
 class InferenceError(ValueError):
@@ -35,12 +43,9 @@ class InferencePool(ExitStack):
         self,
         models: Collection[AudioModel | TextModel],
         settings: PoolSettings | None = None,
-        *,
-        cache_dir: Path | None = None,
     ):
         super().__init__()
         self.settings = settings or PoolSettings()
-        self.cache_dir = cache_dir
         self.models = tuple(models)
         self.audio_formats = {
             m.audio_format for m in models if isinstance(m, AudioModel)
@@ -63,9 +68,9 @@ class InferencePool(ExitStack):
     ) -> Annotations:
         audio_fields = {}
         text_fields = {}
-        directory = None
-        if self.cache_dir is not None:
-            directory = self.cache_dir / sha256(bytes(path.resolve())).hexdigest()
+        cache_dir = self.settings.cache_dir
+        if cache_dir is not None:
+            cache_dir = cache_dir / sha256(bytes(path.resolve())).hexdigest()
         for model in self.models:
             with self._model_locks[id(model)]:
                 with self._failure_lock:
@@ -74,16 +79,10 @@ class InferencePool(ExitStack):
                 try:
                     if isinstance(model, AudioModel):
                         samples = prepared[model.audio_format]
-                        audio_fields.update(
-                            model.run_cached(directory, samples)
-                            if directory
-                            else model.run(samples)
-                        )
+                        audio_fields.update(model.run(samples, cache_dir=cache_dir))
                     else:
                         text_fields.update(
-                            model.run_cached(directory, target, prediction)
-                            if directory
-                            else model.run(target, prediction)
+                            model.run(target, prediction, cache_dir=cache_dir)
                         )
                 except Exception as exc:
                     error = InferenceError(line, path, exc)

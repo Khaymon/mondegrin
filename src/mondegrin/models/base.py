@@ -34,19 +34,18 @@ class Model(ABC):
     settings: dict | None = None
     annotation_type: type[AudioAnnotations | TextAnnotations]
 
-    def validate_result(self, result: dict) -> dict:
+    def validate_result(self, result: dict) -> AudioAnnotations | TextAnnotations:
         if result.keys() != self.fields:
             raise ValueError(
                 f"Expected annotation fields {self.fields}, got {result.keys()}"
             )
-        self.annotation_type.model_validate(result)
-        return result
+        return self.annotation_type.model_validate(result)
 
     @property
     def predictions_path(self) -> Path:
         return Path(f"{type(self).__name__}.json")
 
-    def cached(self, directory: Path, inputs: dict, run: Callable[[], dict]) -> dict:
+    def _cached(self, directory: Path, inputs: dict, run: Callable[[], dict]) -> dict:
         path = directory / self.predictions_path
         parameters = {
             "model": f"{type(self).__module__}.{type(self).__qualname__}",
@@ -59,15 +58,14 @@ class Model(ABC):
             entry = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(entry, dict) and entry.get("parameters") == parameters:
                 result = entry.get("predictions")
-                if isinstance(result, dict) and result.keys() == self.fields:
-                    return self.validate_result(result)
+                if isinstance(result, dict):
+                    self.validate_result(result)
+                    return result
         except (FileNotFoundError, ValueError):
             pass
 
-        result = run()
-        predictions = self.annotation_type.model_validate(result).model_dump(
-            mode="json", include=self.fields
-        )
+        result = self.validate_result(run())
+        predictions = result.model_dump(mode="json", include=self.fields)
         path.parent.mkdir(parents=True, exist_ok=True)
         with atomic_save(
             str(path), text_mode=True, part_file=f"{uuid4().hex}.part"
@@ -81,7 +79,17 @@ class AudioModel(Model):
     device: Resource
     annotation_type = AudioAnnotations
 
-    def run_cached(self, directory: Path, samples: np.ndarray) -> dict:
+    @abstractmethod
+    def annotate(self, samples: np.ndarray) -> dict[str, object]:
+        """Compute this model's declared annotation fields."""
+
+    def run(
+        self, samples: np.ndarray, *, cache_dir: Path | None = None
+    ) -> dict[str, object]:
+        if cache_dir is None:
+            result = self.annotate(samples)
+            self.validate_result(result)
+            return result
         inputs = {
             "format": asdict(self.audio_format),
             "device": self.device,
@@ -89,28 +97,24 @@ class AudioModel(Model):
             "dtype": samples.dtype.str,
             "sha256": hashlib.sha256(np.ascontiguousarray(samples)).hexdigest(),
         }
-        return self.cached(directory, inputs, lambda: self.run(samples))
-
-    @abstractmethod
-    def annotate(self, samples: np.ndarray) -> dict[str, object]:
-        """Compute this model's declared annotation fields."""
-
-    def run(self, samples: np.ndarray) -> dict[str, object]:
-        result = self.annotate(samples)
-        return self.validate_result(result)
+        return self._cached(cache_dir, inputs, lambda: self.annotate(samples))
 
 
 class TextModel(Model):
     annotation_type = TextAnnotations
 
-    def run_cached(self, directory: Path, target: str, prediction: str) -> dict:
-        inputs = {"target": target, "prediction": prediction}
-        return self.cached(directory, inputs, lambda: self.run(target, prediction))
-
     @abstractmethod
     def annotate(self, target: str, prediction: str) -> dict[str, object]:
         """Compute annotations for one original transcript pair."""
 
-    def run(self, target: str, prediction: str) -> dict[str, object]:
-        result = self.annotate(target, prediction)
-        return self.validate_result(result)
+    def run(
+        self, target: str, prediction: str, *, cache_dir: Path | None = None
+    ) -> dict[str, object]:
+        if cache_dir is None:
+            result = self.annotate(target, prediction)
+            self.validate_result(result)
+            return result
+        inputs = {"target": target, "prediction": prediction}
+        return self._cached(
+            cache_dir, inputs, lambda: self.annotate(target, prediction)
+        )

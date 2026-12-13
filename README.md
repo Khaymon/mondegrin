@@ -163,7 +163,8 @@ aspects:
 ### Prediction cache
 
 Dataset runs save each recording's model predictions as JSON under
-`.mondegrin-cache/` beside the input dataset. Audio models reuse predictions
+`.mondegrin-cache/` beside the input dataset. Set `MONDEGRIN_POOL_CACHE_DIR` to
+choose a different directory. Audio models reuse predictions
 when the prepared samples, audio format, device, model settings and version
 match. Text models compare the original reference and prediction strings.
 Changing one model's inputs or version recomputes its affected predictions.

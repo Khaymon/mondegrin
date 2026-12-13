@@ -10,7 +10,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 from mondegrin.alignment import align, words
-from mondegrin.models.pool import InferenceError, InferencePool
+from mondegrin.models.pool import InferenceError, InferencePool, PoolSettings
 from mondegrin.models.registry import Requirement, build_models
 from mondegrin.records import Record
 
@@ -45,7 +45,7 @@ def prepare_records(
     excluded = 0
     with (
         path.open(encoding="utf-8-sig") as source,
-        InferencePool(models, cache_dir=path.parent / ".mondegrin-cache")
+        InferencePool(models, PoolSettings.for_dataset(path))
         if models
         else nullcontext() as pool,
     ):
