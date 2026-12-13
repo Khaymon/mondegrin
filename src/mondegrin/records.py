@@ -1,3 +1,6 @@
+import hashlib
+import json
+from functools import cached_property
 from pathlib import Path
 
 from pydantic import BaseModel, Field, FiniteFloat, NonNegativeInt, PositiveInt
@@ -41,3 +44,12 @@ class Record(BaseModel):
     length: PositiveInt
     errors: NonNegativeInt
     annotations: Annotations = Field(default_factory=Annotations)
+
+    @cached_property
+    def digest(self) -> str:
+        payload = json.dumps(
+            [str(self.audio.resolve()), self.reference, self.prediction],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()

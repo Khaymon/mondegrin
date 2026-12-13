@@ -1,12 +1,14 @@
 """Detect English reference names and score their recovery in predictions."""
 
 from bisect import bisect_left, bisect_right
+from typing import ClassVar
 
 import spacy
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel
+from pydantic_settings import SettingsConfigDict
 
 from mondegrin.alignment import align, word_matches, words
-from mondegrin.models.base import TextModel
+from mondegrin.models.base import ModelSettings, TextModel, TextModelInput
 from mondegrin.records import TagMention
 
 
@@ -40,7 +42,7 @@ def score_mentions(
     return mentions
 
 
-class NERTaggerSettings(BaseSettings):
+class NERTaggerSettings(ModelSettings):
     model_config = SettingsConfigDict(env_prefix="MONDEGRIN_NER_TAGGER_")
 
     model: str = "en_core_web_sm"
@@ -53,16 +55,24 @@ def load_tagger(model: str):
     )
 
 
-class NERTagger(TextModel):
-    fields = frozenset({"tag_mentions"})
+class NERTaggerOutput(BaseModel):
+    tag_mentions: list[TagMention]
+
+
+class NERTagger(TextModel[NERTaggerOutput]):
+    version: ClassVar[str] = "1"
+    settings_type = NERTaggerSettings
+    output_type = NERTaggerOutput
 
     def __init__(self, settings: NERTaggerSettings | None = None):
-        settings = settings or NERTaggerSettings()
+        settings = settings or self.settings_type()
         self.tagger = load_tagger(settings.model)
 
-    def annotate(self, target: str, prediction: str) -> dict[str, object]:
+    def run(self, inputs: TextModelInput) -> NERTaggerOutput:
         spans = [
             (ent.start_char, ent.end_char, ent.label_)
-            for ent in self.tagger(target).ents
+            for ent in self.tagger(inputs.reference).ents
         ]
-        return {"tag_mentions": score_mentions(target, prediction, spans)}
+        return NERTaggerOutput(
+            tag_mentions=score_mentions(inputs.reference, inputs.prediction, spans)
+        )

@@ -1,12 +1,17 @@
-"""Contracts for audio and transcript annotation models."""
+"""Contracts for model configuration and inference."""
 
+import hashlib
+import json
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from enum import StrEnum
+from typing import ClassVar
 
 import numpy as np
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mondegrin.audio import AudioFormat
-from mondegrin.records import AudioAnnotations, TextAnnotations
 
 
 class Resource(StrEnum):
@@ -15,37 +20,41 @@ class Resource(StrEnum):
     GPU = "gpu"
 
 
-class AudioModel(ABC):
-    input_format: AudioFormat
-    device: Resource
-    fields: frozenset[str]
+class ModelSettings(BaseSettings):
+    model_config = SettingsConfigDict(frozen=True)
+
+    @property
+    def digest(self) -> str:
+        payload = json.dumps(
+            self.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class AudioModelInput:
+    samples: np.ndarray
+
+
+@dataclass(frozen=True, slots=True)
+class TextModelInput:
+    reference: str
+    prediction: str
+
+
+class Model[Input, Output: BaseModel](ABC):
+    version: ClassVar[str]
+    settings_type: ClassVar[type[ModelSettings]]
+    output_type: ClassVar[type[BaseModel]]
 
     @abstractmethod
-    def annotate(self, samples: np.ndarray) -> dict[str, object]:
-        """Compute this model's declared annotation fields."""
-
-    def run(self, samples: np.ndarray) -> dict[str, object]:
-        result = self.annotate(samples)
-        if result.keys() != self.fields:
-            raise ValueError(
-                f"Expected annotation fields {self.fields}, got {result.keys()}"
-            )
-        AudioAnnotations.model_validate(result)
-        return result
+    def run(self, inputs: Input) -> Output:
+        """Compute predictions for one recording."""
 
 
-class TextModel(ABC):
-    fields: frozenset[str]
+class AudioModel[Output: BaseModel](Model[AudioModelInput, Output]):
+    audio_format: ClassVar[AudioFormat]
 
-    @abstractmethod
-    def annotate(self, target: str, prediction: str) -> dict[str, object]:
-        """Compute annotations for one original transcript pair."""
 
-    def run(self, target: str, prediction: str) -> dict[str, object]:
-        result = self.annotate(target, prediction)
-        if result.keys() != self.fields:
-            raise ValueError(
-                f"Expected annotation fields {self.fields}, got {result.keys()}"
-            )
-        TextAnnotations.model_validate(result)
-        return result
+class TextModel[Output: BaseModel](Model[TextModelInput, Output]):
+    pass

@@ -1,14 +1,25 @@
-"""Select annotation models by the requirements of active report aspects."""
+"""Compose lazy model execution for the requested report aspects."""
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from enum import StrEnum
+from functools import partial
 
-from mondegrin.models.base import AudioModel, TextModel
+from pydantic import BaseModel
+
+from mondegrin.audio import AudioProvider
+from mondegrin.models.base import (
+    AudioModel,
+    AudioModelInput,
+    TextModel,
+    TextModelInput,
+)
+from mondegrin.models.cache import CachedModelWrapper, ModelCache
 from mondegrin.models.dnsmos import DNSMOS
 from mondegrin.models.ner_tagger import NERTagger
 from mondegrin.models.overlap import OverlapDetector
+from mondegrin.models.pool import InferenceTask
 from mondegrin.models.vad import SileroVAD
-from mondegrin.records import AudioAnnotations, TextAnnotations
+from mondegrin.records import AudioAnnotations, Record, TextAnnotations
 
 
 class Requirement(StrEnum):
@@ -18,7 +29,7 @@ class Requirement(StrEnum):
     VAD = "vad"
 
 
-REGISTRY: dict[Requirement, Callable[[], AudioModel | TextModel]] = {
+REGISTRY: dict[Requirement, type[AudioModel | TextModel]] = {
     Requirement.NER_TAGGER: NERTagger,
     Requirement.VAD: SileroVAD,
     Requirement.DNSMOS: DNSMOS,
@@ -26,17 +37,51 @@ REGISTRY: dict[Requirement, Callable[[], AudioModel | TextModel]] = {
 }
 
 
-def build_models(requirements: Collection[Requirement]) -> list[AudioModel | TextModel]:
+def _build_task(
+    name: Requirement, model: type[AudioModel | TextModel], cache: ModelCache
+) -> InferenceTask:
+    settings = model.settings_type()
+    wrapper = CachedModelWrapper(
+        cache,
+        name,
+        model.version,
+        settings.digest,
+        partial(model, settings),
+        model.output_type,
+    )
+    if issubclass(model, AudioModel):
+        fmt = model.audio_format
+
+        def run_audio(record: Record, audio: AudioProvider) -> BaseModel:
+            return wrapper.run(
+                record.digest, lambda: AudioModelInput(audio.samples(fmt))
+            )
+
+        return InferenceTask("audio", run_audio)
+
+    def run_text(record: Record, _audio: AudioProvider) -> BaseModel:
+        return wrapper.run(
+            record.digest,
+            lambda: TextModelInput(record.reference, record.prediction),
+        )
+
+    return InferenceTask("text", run_text)
+
+
+def build_tasks(
+    requirements: Collection[Requirement], cache: ModelCache
+) -> list[InferenceTask]:
     audio_fields = set(AudioAnnotations.model_fields)
     text_fields = set(TextAnnotations.model_fields)
-    models = []
+    tasks = []
     for requirement in dict.fromkeys(requirements):
-        model = REGISTRY[requirement]()
-        available = text_fields if isinstance(model, TextModel) else audio_fields
-        if not model.fields <= available:
+        model = REGISTRY[requirement]
+        available = text_fields if issubclass(model, TextModel) else audio_fields
+        fields = model.output_type.model_fields.keys()
+        if not fields <= available:
             raise ValueError(
-                f"Unknown or conflicting annotation fields: {model.fields - available}"
+                f"Unknown or conflicting annotation fields: {fields - available}"
             )
-        available.difference_update(model.fields)
-        models.append(model)
-    return models
+        available.difference_update(fields)
+        tasks.append(_build_task(requirement, model, cache))
+    return tasks

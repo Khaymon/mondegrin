@@ -1,24 +1,39 @@
 """Local speech activity detection with Silero VAD."""
 
-import numpy as np
+from typing import ClassVar
+
+from pydantic import BaseModel
+from pydantic_settings import SettingsConfigDict
 from silero_vad import get_speech_timestamps_sequence, load_silero_vad
 
-from mondegrin.audio import MONO_16K
-from mondegrin.models.base import AudioModel, Resource
+from mondegrin.audio import MONO_16K, AudioFormat
+from mondegrin.models.base import AudioModel, AudioModelInput, ModelSettings, Resource
 from mondegrin.records import SpeechActivity
 
 
-class SileroVAD(AudioModel):
+class SileroVADSettings(ModelSettings):
+    model_config = SettingsConfigDict(env_prefix="MONDEGRIN_VAD_")
+
+
+class SileroVADOutput(BaseModel):
+    speech_activity: SpeechActivity
+
+
+class SileroVAD(AudioModel[SileroVADOutput]):
     """Detect speech in audio files using one locally loaded model."""
 
-    input_format = MONO_16K
+    version: ClassVar[str] = "1"
+    settings_type = SileroVADSettings
+    output_type = SileroVADOutput
+    audio_format: ClassVar[AudioFormat] = MONO_16K
     device = Resource.CPU
-    fields = frozenset({"speech_activity"})
 
-    def __init__(self):
+    def __init__(self, settings: SileroVADSettings | None = None):
+        self.settings = settings or self.settings_type()
         self._model = load_silero_vad(sequence=True)
 
-    def annotate(self, samples: np.ndarray) -> dict[str, object]:
+    def run(self, inputs: AudioModelInput) -> SileroVADOutput:
+        samples = inputs.samples
         segments = get_speech_timestamps_sequence(
             samples,
             self._model,
@@ -32,4 +47,4 @@ class SileroVAD(AudioModel):
             total_samples=len(samples),
             intervals=[(segment["start"], segment["end"]) for segment in segments],
         )
-        return {"speech_activity": activity}
+        return SileroVADOutput(speech_activity=activity)
