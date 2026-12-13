@@ -77,11 +77,15 @@ function makePlot(aspect, axis) {
     const bar = element("button", null, "bar");
     bar.dataset.axis = axis;
     bar.dataset.bin = bin;
-    bar.disabled = !baseline.plots[axis][bin].count;
+    const empty = !baseline.plots[axis][bin].count;
+    bar.setAttribute("aria-disabled", empty);
     bar.append(element("i"), element("i"));
     bar.onfocus = bar.onpointerenter = () => inspect(bar);
     bar.onblur = bar.onpointerleave = hideTooltip;
-    bar.onclick = () => { toggle(axis, bin); inspect(bar); };
+    bar.onclick = () => {
+      if (!empty) toggle(axis, bin);
+      inspect(bar);
+    };
     graph.append(bar);
     return bar;
   });
@@ -142,7 +146,7 @@ function refresh() {
 clear.onclick = () => {
   selected.forEach(s => s.clear());
   refresh();
-  document.querySelector(".bar:enabled")?.focus();
+  document.querySelector('.bar[aria-disabled="false"]')?.focus();
 };
 document.getElementById("overall").textContent = rate(baseline.total);
 document.getElementById("count").textContent = count(rows.length);

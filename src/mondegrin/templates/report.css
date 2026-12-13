@@ -54,7 +54,7 @@ main.wrap { padding: 24px 0 50px }
 .bar i { position: absolute; bottom: 0; left: 8%; width: 84%; background: var(--base); border-radius: 3px 3px 0 0 }
 .bar i + i { background: var(--blue); left: 20%; width: 60% }
 .bar[aria-pressed=true] i + i { background: var(--teal) }
-.bar:disabled { background: repeating-linear-gradient(135deg,transparent 0 6px, #e6ecf1 6px 7px) }
+.bar[aria-disabled=true] { cursor: help; background: repeating-linear-gradient(135deg,transparent 0 6px, #e6ecf1 6px 7px) }
 .bar[data-state]::after { content: attr(data-state); position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); background: white; color: var(--muted); font-size: 12px }
 #tooltip { position: fixed; z-index: 4; width: max-content; max-width: min(320px,92vw); pointer-events: none; white-space: pre-line; background: var(--ink); color: white; font-size: 13px; line-height: 1.65; padding: 10px 14px; border-radius: 7px; overflow-wrap: anywhere }
 @media (min-width: 1101px) and (max-width: 1250px) { .plot { padding-inline: 8px } }

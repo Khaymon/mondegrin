@@ -51,7 +51,17 @@ def check_filters(page, output):
     page.goto(output.as_uri())
     bars = page.locator("button[data-axis]")
     assert bars.count() == 7
-    assert bars.nth(2).is_disabled()
+    empty = bars.nth(2)
+    assert empty.is_disabled()
+    empty.tap(force=True)
+    expect(page.locator("#tooltip")).to_contain_text("Group 2", timeout=1000)
+    expect(empty).to_have_attribute("aria-pressed", "false")
+    bars.nth(1).focus()
+    page.keyboard.press("Tab")
+    expect(empty).to_be_focused()
+    expect(page.locator("#tooltip")).to_contain_text("0 recordings")
+    page.keyboard.press("Space")
+    expect(page.locator("#chips button")).to_have_count(0)
     expect(page.locator("#overall")).to_have_text("45.45%")
     bars.first.click()
     bars.nth(3).press("Space")
@@ -104,6 +114,12 @@ def check_recordings(page, output):
     entries.nth(1).locator(".play").click()
     expect(entries.nth(1)).to_contain_text("Audio unavailable")
     expect(entries.nth(1)).to_contain_text("yes")
+    output.with_name("missing.wav").write_bytes(audio.read_bytes())
+    entries.nth(1).locator(".play").click()
+    page.wait_for_function(
+        "document.querySelectorAll('audio')[1].currentTime > 0", timeout=3000
+    )
+    expect(entries.nth(1)).not_to_contain_text("Audio unavailable", timeout=1000)
     bars = page.locator("button[data-axis]")
     bars.first.click()
     page.get_by_role("button", name="Next", exact=True).click()
@@ -181,7 +197,7 @@ def check_real(page, output):
     expect(page.locator("#overall")).to_have_text("12.55%")
     samples = page.evaluate("""async () => {
       const frame = () => new Promise(requestAnimationFrame);
-      const bar = document.querySelector('.bar:enabled');
+      const bar = document.querySelector('.bar[aria-disabled=false]');
       const times = [];
       for(let i=0;i<30;i++){
         const start=performance.now();

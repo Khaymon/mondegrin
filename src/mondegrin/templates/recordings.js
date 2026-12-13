@@ -45,6 +45,7 @@ function recording({line, clip}) {
     }
   };
   play.onclick = () => {
+    media.querySelector(".problem")?.remove();
     audio.controls = true;
     audio.src = clip.url;
     play.hidden = true;
@@ -53,7 +54,6 @@ function recording({line, clip}) {
       if (!audio.isConnected || error.name === "AbortError") return;
       audio.controls = false;
       play.hidden = false;
-      media.querySelector(".problem")?.remove();
       const problem = element("span", "Audio unavailable. Check the file at " + file, "problem");
       problem.setAttribute("role", "alert");
       media.append(problem);
