@@ -57,6 +57,7 @@ main.wrap { padding: 24px 0 50px }
 .bar:disabled { background: repeating-linear-gradient(135deg,transparent 0 6px, #e6ecf1 6px 7px) }
 .bar[data-state]::after { content: attr(data-state); position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); background: white; color: var(--muted); font-size: 12px }
 #tooltip { position: fixed; z-index: 4; width: max-content; max-width: min(320px,92vw); pointer-events: none; white-space: pre-line; background: var(--ink); color: white; font-size: 13px; line-height: 1.65; padding: 10px 14px; border-radius: 7px; overflow-wrap: anywhere }
+@media (min-width: 1101px) and (max-width: 1250px) { .plot { padding-inline: 8px } }
 @media (max-width: 1100px) { #plots { grid-template-columns: repeat(2, minmax(0,1fr)) } }
 @media (max-width: 680px) {
   #plots { grid-template-columns: minmax(0,1fr) }
@@ -65,4 +66,32 @@ main.wrap { padding: 24px 0 50px }
   header .toolbar { gap: 9px }
   .dataset { margin-left: auto }
   .wrap { width: 94% }
+}
+
+#results { margin-top: 24px; scroll-margin-top: 12px }
+.badge { color: var(--muted); font-weight: 600; font-size: 16px }
+.pager { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px }
+.pager button { background: white; border: 1px solid var(--rule); color: #2248ae }
+.pager button:disabled { color: #647687; background: transparent }
+.recordings { margin-top: 12px; background: white; border: 1px solid var(--rule); border-radius: 10px }
+article { display: grid; grid-template-columns: minmax(0, 245px) minmax(0, 1fr); gap: 24px; padding: 18px }
+article + article { border-top: 1px solid var(--rule) }
+.media { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; align-content: start; font-size: 13px; overflow-wrap: anywhere }
+.media span { flex: 1; min-width: 100px }
+.media .problem { color: #933814; flex-basis: 100% }
+.play { width: 36px; height: 36px; border-radius: 50%; color: #2248ae; background: #e9efff; padding: 0 0 0 2px }
+.play:hover, .pager button:enabled:hover { background: #dae5ff }
+audio[controls] { width: 100%; height: 38px }
+.alignment { overflow-x: auto; padding-bottom: 4px }
+table { border-collapse: separate; border-spacing: 0 2px; white-space: nowrap }
+th { position: sticky; left: 0; background: white; color: var(--muted); font-size: 13px; text-align: left; font-weight: 500; padding-right: 14px }
+td { padding: 2px 3px; text-align: center }
+.changed { background: var(--edit); color: #8c310e; font-weight: 550; border-radius: 3px }
+.gap { color: #8c310e; background: #fff3ef }
+.transcript details { margin-top: 3px; overflow-wrap: anywhere; max-width: 75ch }
+.transcript p { margin: 6px 0 }
+@media (max-width: 900px) {
+  article { grid-template-columns: minmax(0,1fr); gap: 9px; padding: 14px }
+  .pager { margin-left: 0 }
+  audio[controls] { max-width: 300px }
 }

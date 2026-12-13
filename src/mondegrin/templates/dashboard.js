@@ -66,7 +66,7 @@ function makePlot(aspect, axis) {
   const heading = element("h3", aspect.title);
   const scroll = element("div", null, "scroll");
   const graph = element("div", null, "graph");
-  graph.style.minWidth = sizes[axis] * 24 + "px";
+  graph.style.minWidth = sizes[axis] * (sizes[axis] <= 10 ? 20 : 26) + "px";
   const ticks = ["ceiling", "middle", "zero"].map((name, i) => {
     const tick = element("span", null, "tick " + name);
     tick.style.top = i * 50 + "%";
@@ -136,6 +136,7 @@ function refresh() {
     ? count(result.total.count) + " · WER " + rate(result.total)
     : "Select bars to filter recordings";
   drawPlots(result);
+  showResults(rows, result.errors, result.total.count, 0);
 }
 
 clear.onclick = () => {
