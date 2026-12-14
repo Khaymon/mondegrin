@@ -105,7 +105,6 @@ class ReportTests(unittest.TestCase):
             ents=entities if text == "Alice joined AT&T" else []
         )
         data = self.payload()
-        self.assertEqual(data["aspects"][0]["groupLabel"], "Named entities")
         self.assertEqual(
             data["aspects"][0]["buckets"][0],
             {"label": "Detected", "range": None},

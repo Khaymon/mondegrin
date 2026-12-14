@@ -14,7 +14,6 @@ class NamedEntityPresence(DetectionAspect):
     tags: list[str] = Field(min_length=1)
     title: str = "Named-entity presence"
 
-    group_label = "Named entities"
     requirements = [Requirement.NER_TAGGER]
 
     def detected(self, record: Record) -> bool:

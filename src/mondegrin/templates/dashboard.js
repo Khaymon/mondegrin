@@ -33,23 +33,13 @@ function toggle(axis, bin) {
 
 const matrix = document.getElementById("plots");
 let previousLabels = [];
-let plotContainer = matrix;
 
 function makePlot(aspect, axis) {
   const labels = aspect.buckets.map(spanLabel);
   const columns = String(labels.length);
-  const sameHeader = aspect.groupLabel === aspects[axis - 1]?.groupLabel
-    && labels.length === previousLabels.length
+  const sameHeader = labels.length === previousLabels.length
     && labels.every((label, i) => label === previousLabels[i]);
   if (!sameHeader) {
-    plotContainer = matrix;
-    if (aspect.groupLabel) {
-      const group = element("section", null, "aspect-group");
-      group.setAttribute("aria-label", aspect.groupLabel);
-      plotContainer = element("div");
-      group.append(element("strong", aspect.groupLabel), plotContainer);
-      matrix.append(group);
-    }
     const headings = element("div", null, "headings");
     headings.style.setProperty("--columns", columns);
     const corner = element("div", null, "row-title");
@@ -57,7 +47,7 @@ function makePlot(aspect, axis) {
     corner.append(element("span", "WER and clips"));
     headings.append(corner);
     for (const label of labels) headings.append(element("span", label));
-    plotContainer.append(headings);
+    matrix.append(headings);
     previousLabels = labels;
   }
   const plot = element("section", null, "plot");
@@ -66,7 +56,7 @@ function makePlot(aspect, axis) {
   title.append(element("h2", aspect.title));
   if (aspect.ends.length) title.append(element("small", aspect.ends.join(" → ")));
   plot.append(title);
-  plotContainer.append(plot);
+  matrix.append(plot);
 
   return labels.map((label, bin) => {
     const cell = element("button", null, "bucket");
