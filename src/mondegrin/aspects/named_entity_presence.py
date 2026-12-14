@@ -14,6 +14,7 @@ class NamedEntityPresence(Aspect):
     tags: list[str] = Field(min_length=1)
     title: str = "Named-entity presence"
 
+    group_label = "Named entities"
     requirements = [Requirement.NER_TAGGER]
 
     def mentions(self, record: Record) -> list[TagMention]:
@@ -23,13 +24,8 @@ class NamedEntityPresence(Aspect):
         return [tag for tag in tags if tag.label in self.tags]
 
     def group(self, records: list[Record]) -> Partition:
-        labels = ", ".join(self.tags)
-        detected = f"Detected {labels}"
-        absent = f"No detected {labels}"
-        groups: dict[str, list[Record]] = {detected: [], absent: []}
+        groups: dict[str, list[Record]] = {"Detected": [], "Not detected": []}
         for record in records:
-            found = self.mentions(record)
-            groups[detected if found else absent].append(record)
-        return Partition(
-            groups=groups,
-        )
+            label = "Detected" if self.mentions(record) else "Not detected"
+            groups[label].append(record)
+        return Partition(groups=groups)

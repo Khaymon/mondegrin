@@ -105,9 +105,10 @@ class ReportTests(unittest.TestCase):
             ents=entities if text == "Alice joined AT&T" else []
         )
         data = self.payload()
+        self.assertEqual(data["aspects"][0]["groupLabel"], "Named entities")
         self.assertEqual(
             data["aspects"][0]["buckets"][0],
-            {"label": "Detected PERSON, ORG", "range": None},
+            {"label": "Detected", "range": None},
         )
         self.assertEqual([r["ids"][0] for r in data["rows"]], [0, 1])
 
@@ -122,7 +123,7 @@ class ReportTests(unittest.TestCase):
         data = self.payload()
         self.assertEqual(
             [b["label"] for b in data["aspects"][0]["buckets"]],
-            ["Detected GPE", "No detected GPE"],
+            ["Detected", "Not detected"],
         )
         self.assertEqual(data["rows"][0]["ids"], [0])
 

@@ -9,9 +9,9 @@ from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
 
-from mondegrin.aspects import Partition, ReferenceLength
+from mondegrin.aspects import NamedEntityPresence, Partition, ReferenceLength
 from mondegrin.dashboard import build_data
-from mondegrin.records import Record
+from mondegrin.records import Record, TagMention
 from mondegrin.report import render
 
 
@@ -358,6 +358,52 @@ def check_recordings(page, output):
     expect(page.locator("#results")).to_contain_text("No recordings to analyze")
 
 
+def check_entity_group(page, output):
+    rows = []
+    for line, (word, tag) in enumerate([("one", "CARDINAL"), ("Alice", "PERSON")], 1):
+        row = Record(
+            line=line,
+            audio=output.with_suffix(".wav"),
+            reference=word,
+            prediction=word,
+            length=1,
+            errors=0,
+        )
+        row.annotations.text.tag_mentions = [
+            TagMention(label=tag, text=word, correct=True)
+        ]
+        rows.append(row)
+    aspects = [
+        NamedEntityPresence(title="Numericals", tags=["CARDINAL"]),
+        NamedEntityPresence(title="Names and organizations", tags=["PERSON", "ORG"]),
+        ReferenceLength(quantiles=[0.5]),
+    ]
+    parts = [(aspect, aspect.group(rows)) for aspect in aspects]
+    output.write_text(render(build_data("test", rows, parts, 0, output)))
+    page.goto(output.as_uri())
+    group = page.get_by_role("region", name="Named entities")
+    expect(group.locator(".headings")).to_have_count(1)
+    expect(group.locator(".headings > span")).to_have_text(["Detected", "Not detected"])
+    expect(group.locator("h2")).to_have_text(["Numericals", "Names and organizations"])
+    expect(page.locator(".headings")).to_have_count(2)
+    for width in [390, 1440]:
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.locator("#plots").evaluate("el => el.scrollWidth <= el.clientWidth")
+        label = group.locator("strong").bounding_box()
+        header = group.locator(".headings").bounding_box()
+        if width == 390:
+            assert label["y"] + label["height"] <= header["y"]
+        else:
+            assert label["x"] + label["width"] <= header["x"]
+    cells = group.locator(".bucket")
+    cells.first.press("Space")
+    expect(cells.nth(2).locator(".size")).to_have_text("0")
+    cells.last.click()
+    expect(group.locator('[aria-pressed="true"]')).to_have_count(2)
+    page.keyboard.press("Escape")
+    expect(cells.nth(2).locator(".size")).to_have_text("1")
+
+
 def check_layout(page, output):
     for bins in [10, 100]:
         aspect = ReferenceLength(quantiles=[i / bins for i in range(1, bins)])
@@ -471,6 +517,7 @@ def main():
         check_filters(page, Path(tmp) / "report.html")
         check_transition(page, Path(tmp) / "report.html")
         check_recordings(page, Path(tmp) / "clips.html")
+        check_entity_group(page, Path(tmp) / "entities.html")
         check_layout(page, Path(tmp) / "plots.html")
         if len(sys.argv) > 1:
             check_real(page, Path(sys.argv[1]))

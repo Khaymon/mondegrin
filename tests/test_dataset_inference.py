@@ -152,7 +152,7 @@ class AnalysisInferenceTests(unittest.TestCase):
         self.assertEqual(
             NamedEntityPresence(tags=["PERSON", "ORG"])
             .group(records)
-            .groups["No detected PERSON, ORG"],
+            .groups["Not detected"],
             records,
         )
 
