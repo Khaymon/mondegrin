@@ -21,7 +21,7 @@ def record(line, length, errors=0):
 
 class ByLine(Aspect):
     type: Literal["by_line"] = "by_line"
-    title = "Lines <test>"
+    title: str = "Lines <test>"
 
     def group(self, records):
         return Partition(

@@ -24,7 +24,7 @@ class DNSMOSAspect(QuantileAspect):
 
 class BackgroundNoise(DNSMOSAspect):
     type: Literal["background_noise"] = "background_noise"
-    title = "Background noise"
+    title: str = "Background noise"
     unit = "BAK"
     ends = ("Noisier", "Cleaner")
 
@@ -34,7 +34,7 @@ class BackgroundNoise(DNSMOSAspect):
 
 class SpeechQuality(DNSMOSAspect):
     type: Literal["speech_quality"] = "speech_quality"
-    title = "Speech quality"
+    title: str = "Speech quality"
     unit = "SIG"
     ends = ("Lower", "Higher")
 
@@ -44,7 +44,7 @@ class SpeechQuality(DNSMOSAspect):
 
 class OverallQuality(DNSMOSAspect):
     type: Literal["overall_quality"] = "overall_quality"
-    title = "Overall quality"
+    title: str = "Overall quality"
     unit = "OVRL"
     ends = ("Lower", "Higher")
 

@@ -21,7 +21,7 @@ def non_speech_fraction(
 
 class NonSpeechRatio(QuantileAspect):
     type: Literal["non_speech_ratio"] = "non_speech_ratio"
-    title = "Non-speech ratio"
+    title: str = "Non-speech ratio"
     unit = "fraction"
     ends = ("Less silence", "More silence")
     requirements = [Requirement.VAD]

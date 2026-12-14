@@ -20,8 +20,8 @@ class AnalysisConfig(BaseModel):
     @field_validator("aspects")
     @classmethod
     def unique_aspects(cls, aspects: list[ConfiguredAspect]) -> list[ConfiguredAspect]:
-        if len({aspect.type for aspect in aspects}) != len(aspects):
-            raise ValueError("each aspect may be listed only once")
+        if len({(a.type, a.title) for a in aspects}) != len(aspects):
+            raise ValueError("repeated aspect types must have distinct titles")
         return aspects
 
     @classmethod

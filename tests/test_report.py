@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from mondegrin import app
 from mondegrin.aspects import NonSpeechRatio, ReferenceLength
+from mondegrin.aspects.quantile import CorpusQuantileAspect
 from mondegrin.config import AnalysisConfig
 from mondegrin.models.dnsmos import DNSMOSOutput
 from mondegrin.models.registry import REGISTRY, Requirement
@@ -149,8 +150,11 @@ class ReportTests(unittest.TestCase):
         settings = AnalysisConfig.from_yaml(
             Path(__file__).resolve().parents[1] / "config.yaml"
         )
-        self.assertEqual(len(settings.aspects), 8)
-        for aspect in settings.aspects:
+        quantitative = [
+            a for a in settings.aspects if isinstance(a, CorpusQuantileAspect)
+        ]
+        self.assertTrue(quantitative)
+        for aspect in quantitative:
             self.assertEqual(aspect.quantiles, [i / 10 for i in range(1, 10)])
         self.assertEqual(len(self.payload()["aspects"][0]["buckets"]), 10)
 

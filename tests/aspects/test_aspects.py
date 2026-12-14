@@ -44,10 +44,13 @@ class AspectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "config.yaml"
             path.write_text(
-                "aspects:\n  - type: audio_length\n  - type: reference_length\n    quantiles: [0.6]"
+                "aspects:\n  - type: audio_length\n    title: Duration\n  - type: audio_length\n"
+                "  - type: reference_length\n    quantiles: [0.6]"
             )
-            audio, length = AnalysisConfig.from_yaml(path).aspects
+            audio, default_audio, length = AnalysisConfig.from_yaml(path).aspects
             self.assertIsInstance(audio, AudioLength)
+            self.assertEqual(audio.title, "Duration")
+            self.assertEqual(default_audio.title, "Audio length")
             self.assertEqual(length.quantiles, [0.6])
 
     def test_invalid_yaml(self):
@@ -105,7 +108,7 @@ class AspectTests(unittest.TestCase):
         from mondegrin.aspects.quantile import QuantileAspect
 
         class ErrorRate(QuantileAspect):
-            title = "Error rate"
+            title: str = "Error rate"
             unit = "fraction"
 
             def measure(self, record):
