@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from threading import Event, get_ident
+from threading import Barrier, Event, get_ident
 from typing import ClassVar
 from unittest.mock import Mock, patch
 
@@ -16,6 +16,7 @@ from mondegrin import dataset
 from mondegrin.models.base import ModelSettings, TextModel
 from mondegrin.models.dnsmos import DNSMOSSettings
 from mondegrin.models.ner_tagger import NERTaggerOutput
+from mondegrin.models.overlap import FRAME_COUNT
 from mondegrin.models.registry import REGISTRY, Requirement
 from mondegrin.models.vad import SileroVADOutput
 
@@ -38,6 +39,35 @@ class AnalysisInferenceTests(unittest.TestCase):
                 self.dataset.with_name("clip.wav")
             )
         return json.dumps(dict(audio=audio, reference=ref, prediction=hyp))
+
+    def test_overlap_shares_one_session_across_two_concurrent_calls(self):
+        self.dataset.write_text("\n".join(self.row("one", "one") for _ in range(4)))
+        pair = Barrier(2, timeout=5)
+
+        def predict(*args):
+            pair.wait()
+            return [np.zeros((1, FRAME_COUNT, 7))]
+
+        with (
+            patch.dict(
+                os.environ,
+                MONDEGRIN_OVERLAP_MODEL_PATH=__file__,
+                MONDEGRIN_CACHE_PATH=str(self.dataset.with_suffix(".sqlite3")),
+                MONDEGRIN_POOL_NUM_WORKERS="4",
+            ),
+            patch("onnxruntime.InferenceSession") as session,
+        ):
+            session.return_value.run.side_effect = predict
+            for _ in range(2):
+                records, _ = dataset.prepare_records(
+                    self.dataset, requirements=[Requirement.OVERLAP]
+                )
+                self.assertEqual(
+                    [r.annotations.audio.overlapping_speech_ratio for r in records],
+                    [0] * 4,
+                )
+            session.assert_called_once()
+            self.assertEqual(session.return_value.run.call_count, 4)
 
     def test_records_preserve_input(self):
         self.dataset.write_text(

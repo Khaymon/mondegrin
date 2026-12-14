@@ -41,6 +41,8 @@ class OverlapDetectorOutput(BaseModel):
 
 
 class OverlapDetector(AudioModel[OverlapDetectorOutput]):
+    # Each call owns its waveform and shares only the CPU inference session.
+    max_concurrency = 2
     version: ClassVar[str] = "1"
     settings_type = OverlapDetectorSettings
     output_type = OverlapDetectorOutput

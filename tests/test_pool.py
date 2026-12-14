@@ -30,6 +30,10 @@ def row(path, line):
 
 
 class InferenceTests(unittest.TestCase):
+    def test_default_worker_count(self):
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(PoolSettings().num_workers, 4)
+
     def test_pool_settings(self):
         with patch.dict(
             os.environ,

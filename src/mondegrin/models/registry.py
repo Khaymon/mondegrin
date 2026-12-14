@@ -57,7 +57,7 @@ def _build_task(
                 record.digest, lambda: AudioModelInput(audio.samples(fmt))
             )
 
-        return InferenceTask("audio", run_audio)
+        return InferenceTask("audio", run_audio, model.max_concurrency)
 
     def run_text(record: Record, _audio: AudioProvider) -> BaseModel:
         return wrapper.run(
@@ -65,7 +65,7 @@ def _build_task(
             lambda: TextModelInput(record.reference, record.prediction),
         )
 
-    return InferenceTask("text", run_text)
+    return InferenceTask("text", run_text, model.max_concurrency)
 
 
 def build_tasks(
