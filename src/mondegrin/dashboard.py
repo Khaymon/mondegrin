@@ -66,7 +66,6 @@ def build_data(
             buckets.append({"label": label, "range": interval})
         aspects.append(
             {
-                "groupLabel": aspect.group_label,
                 "title": aspect.title,
                 "ends": aspect.ends,
                 "buckets": buckets,

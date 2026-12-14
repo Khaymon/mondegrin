@@ -4,28 +4,20 @@ from typing import Literal
 
 from pydantic import Field
 
-from mondegrin.aspects.base import Aspect, Partition
+from mondegrin.aspects.base import DetectionAspect
 from mondegrin.models.registry import Requirement
-from mondegrin.records import Record, TagMention
+from mondegrin.records import Record
 
 
-class NamedEntityPresence(Aspect):
+class NamedEntityPresence(DetectionAspect):
     type: Literal["named_entity_presence"] = "named_entity_presence"
     tags: list[str] = Field(min_length=1)
     title: str = "Named-entity presence"
 
-    group_label = "Named entities"
     requirements = [Requirement.NER_TAGGER]
 
-    def mentions(self, record: Record) -> list[TagMention]:
+    def detected(self, record: Record) -> bool:
         tags = record.annotations.text.tag_mentions
         if tags is None:
             raise ValueError(f"Missing NER annotations for line {record.line}")
-        return [tag for tag in tags if tag.label in self.tags]
-
-    def group(self, records: list[Record]) -> Partition:
-        groups: dict[str, list[Record]] = {"Detected": [], "Not detected": []}
-        for record in records:
-            label = "Detected" if self.mentions(record) else "Not detected"
-            groups[label].append(record)
-        return Partition(groups=groups)
+        return any(tag.label in self.tags for tag in tags)

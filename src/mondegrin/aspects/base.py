@@ -37,10 +37,22 @@ class Partition(BaseModel):
 class Aspect(BaseModel, ABC):
     model_config = ConfigDict(extra="forbid", strict=True)
     title: str
-    group_label: ClassVar[str | None] = None
     ends: ClassVar[tuple[str, ...]] = ()
     requirements: ClassVar[list[Requirement]] = []
 
     @abstractmethod
     def group(self, records: list[Record]) -> Partition:
         """Assign every input record to exactly one named group."""
+
+
+class DetectionAspect(Aspect):
+    @abstractmethod
+    def detected(self, record: Record) -> bool:
+        """Whether the recording contains the feature."""
+
+    def group(self, records: list[Record]) -> Partition:
+        groups: dict[str, list[Record]] = {"Detected": [], "Not detected": []}
+        for record in records:
+            label = "Detected" if self.detected(record) else "Not detected"
+            groups[label].append(record)
+        return Partition(groups=groups)
