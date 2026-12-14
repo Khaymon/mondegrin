@@ -1,30 +1,24 @@
 import unittest
 
-from mondegrin.config import AnalysisConfig
-from mondegrin.records import Record
+from helpers import record
+
+from mondegrin.aspects import OverlappingSpeechRatio
 
 
 class OverlapAspectTests(unittest.TestCase):
-    def test_quantile_ties_and_missing_score(self):
-        (aspect,) = AnalysisConfig(
-            aspects=[{"type": "overlapping_speech_ratio", "quantiles": [0.8]}]
-        ).aspects
-        records = [
-            Record(
-                audio="clip.wav",
-                line=i + 1,
-                reference="a",
-                prediction="a",
-                length=1,
-                errors=0,
-            )
-            for i in range(5)
-        ]
+    def test_any_positive_overlap_is_detected(self):
+        rows = [record(i, 1) for i in range(1, 4)]
+        for row, score in zip(rows, [0, 0.00001, 1], strict=True):
+            row.annotations.audio.overlapping_speech_ratio = score
+        partition = OverlappingSpeechRatio().group(rows)
+        self.assertEqual(
+            partition.groups, {"Detected": rows[1:], "Not detected": rows[:1]}
+        )
+
+    def test_missing_score(self):
         with self.assertRaisesRegex(ValueError, "clip.wav.*line 1"):
-            aspect.measure(records[0])
-        for record in records:
-            record.annotations.audio.overlapping_speech_ratio = 0
-        self.assertEqual(list(map(len, aspect.group(records).groups.values())), [5, 0])
-        records[-1].annotations.audio.overlapping_speech_ratio = 0.4
-        self.assertEqual(list(map(len, aspect.group(records).groups.values())), [4, 1])
-        self.assertEqual(aspect.quantiles, [0.8])
+            OverlappingSpeechRatio().group([record(1, 1)])
+
+    def test_rejects_quantiles(self):
+        with self.assertRaisesRegex(ValueError, "quantiles"):
+            OverlappingSpeechRatio(quantiles=[0.8])
