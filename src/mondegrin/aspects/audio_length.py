@@ -19,7 +19,7 @@ def duration_seconds(record: Record) -> Fraction:
 
 class AudioLength(QuantileAspect):
     type: Literal["audio_length"] = "audio_length"
-    title = "Audio length"
+    title: str = "Audio length"
     unit = "seconds"
     ends = ("Shorter", "Longer")
 

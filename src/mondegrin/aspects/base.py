@@ -36,7 +36,7 @@ class Partition(BaseModel):
 
 class Aspect(BaseModel, ABC):
     model_config = ConfigDict(extra="forbid", strict=True)
-    title: ClassVar[str]
+    title: str
     ends: ClassVar[tuple[str, ...]] = ()
     requirements: ClassVar[list[Requirement]] = []
 

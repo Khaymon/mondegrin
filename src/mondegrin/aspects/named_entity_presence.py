@@ -12,7 +12,7 @@ from mondegrin.records import Record, TagMention
 class NamedEntityPresence(Aspect):
     type: Literal["named_entity_presence"] = "named_entity_presence"
     tags: list[str] = Field(min_length=1)
-    title = "Named-entity presence"
+    title: str = "Named-entity presence"
 
     requirements = [Requirement.NER_TAGGER]
 

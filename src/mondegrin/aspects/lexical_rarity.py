@@ -9,7 +9,7 @@ from mondegrin.records import Record
 
 class LexicalRarity(CorpusQuantileAspect):
     type: Literal["lexical_rarity"] = "lexical_rarity"
-    title = "Lexical rarity"
+    title: str = "Lexical rarity"
     unit = "Mean IDF"
     ends = ("Common", "Rare")
 

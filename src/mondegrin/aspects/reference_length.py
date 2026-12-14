@@ -6,7 +6,7 @@ from mondegrin.records import Record
 
 class ReferenceLength(QuantileAspect):
     type: Literal["reference_length"] = "reference_length"
-    title = "Reference length"
+    title: str = "Reference length"
     unit = "words"
     ends = ("Fewer words", "More words")
 
