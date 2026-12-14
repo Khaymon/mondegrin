@@ -2,7 +2,6 @@
 
 import sqlite3
 from collections.abc import Callable
-from functools import cached_property
 from os import environ
 from pathlib import Path
 from threading import Lock
@@ -114,7 +113,7 @@ class ModelCache:
 
 
 class CachedModelWrapper[Input, Output: BaseModel]:
-    """The pool serializes calls to each wrapper, including first use."""
+    """Initialize the shared model once, only on a cache miss."""
 
     def __init__(
         self,
@@ -132,9 +131,15 @@ class CachedModelWrapper[Input, Output: BaseModel]:
         self.factory = factory
         self.output_type = output_type
 
-    @cached_property
+        self._model: Model[Input, Output] | None = None
+        self._init_lock = Lock()
+
+    @property
     def model(self) -> Model[Input, Output]:
-        return self.factory()
+        with self._init_lock:
+            if self._model is None:
+                self._model = self.factory()
+            return self._model
 
     def run(self, row_hash: str, get_input: Callable[[], Input]) -> Output:
         key = CacheKey(row_hash, self.name, self.version, self.settings_hash)

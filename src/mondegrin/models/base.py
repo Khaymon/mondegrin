@@ -43,6 +43,7 @@ class TextModelInput:
 
 
 class Model[Input, Output: BaseModel](ABC):
+    max_concurrency: ClassVar[int] = 1
     version: ClassVar[str]
     settings_type: ClassVar[type[ModelSettings]]
     output_type: ClassVar[type[BaseModel]]

@@ -5,7 +5,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Literal
 
 from pydantic import BaseModel, NonNegativeInt, PositiveInt
@@ -19,13 +19,18 @@ from mondegrin.records import Annotations, Record
 class InferenceTask:
     group: Literal["audio", "text"]
     run: Callable[[Record, AudioProvider], BaseModel]
+    max_concurrency: int = 1
+
+    def __post_init__(self):
+        if self.max_concurrency < 1:
+            raise ValueError("max_concurrency must be positive")
 
 
 class PoolSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MONDEGRIN_POOL_")
 
     queue_size: NonNegativeInt = 2
-    num_workers: PositiveInt = 2
+    num_workers: PositiveInt = 4
 
 
 class InferenceError(ValueError):
@@ -44,7 +49,9 @@ class InferencePool(ExitStack):
         super().__init__()
         self.settings = settings or PoolSettings()
         self.tasks = tuple(tasks)
-        self._model_locks = {id(task): Lock() for task in self.tasks}
+        self._model_slots = {
+            id(task): BoundedSemaphore(task.max_concurrency) for task in self.tasks
+        }
         self.workers = ThreadPoolExecutor(max_workers=self.settings.num_workers)
         self.callback(self.workers.shutdown, wait=True, cancel_futures=True)
         self.pending: dict[Path, Future[Annotations]] = {}
@@ -56,7 +63,7 @@ class InferencePool(ExitStack):
         audio = AudioProvider(record.audio)
         fields = {"audio": {}, "text": {}}
         for task in self.tasks:
-            with self._model_locks[id(task)]:
+            with self._model_slots[id(task)]:
                 with self._failure_lock:
                     if self.failure is not None and record.line > self.failure.line:
                         return Annotations()
