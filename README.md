@@ -22,5 +22,3 @@ aspects:
     title: Names and organizations
     tags: [PERSON, ORG]
 ```
-
-**Overlapping speech** uses fixed percentages of each recording’s full duration, including silence. A 10-second clip with 2.5 seconds of simultaneous speech falls in the 20–30% band. Each band includes its upper limit, and the first includes zero. Unlike speech quality, `overlapping_speech_ratio` does not accept `quantiles`.
