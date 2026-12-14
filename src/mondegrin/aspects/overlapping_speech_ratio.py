@@ -7,7 +7,7 @@ from mondegrin.records import Record
 
 class OverlappingSpeechRatio(QuantileAspect):
     type: Literal["overlapping_speech_ratio"] = "overlapping_speech_ratio"
-    title: str = "Overlapping speech ratio"
+    title: str = "Overlapping speech"
     unit = "fraction"
     ends = ("Less overlap", "More overlap")
     requirements = [Requirement.OVERLAP]
