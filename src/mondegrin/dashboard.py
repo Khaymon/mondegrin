@@ -64,7 +64,14 @@ def build_data(
                 partition.ranges[index].model_dump() if partition.ranges else None
             )
             buckets.append({"label": label, "range": interval})
-        aspects.append({"title": aspect.title, "ends": aspect.ends, "buckets": buckets})
+        aspects.append(
+            {
+                "groupLabel": aspect.group_label,
+                "title": aspect.title,
+                "ends": aspect.ends,
+                "buckets": buckets,
+            }
+        )
 
     rows = [
         {
