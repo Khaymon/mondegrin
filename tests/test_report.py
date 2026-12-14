@@ -222,14 +222,18 @@ class ReportTests(unittest.TestCase):
         ):
             self.run_cli()
             annotate.assert_not_called()
-            self.cfg.write_text(
-                "aspects: [{type: overlapping_speech_ratio, quantiles: [0.5]}]"
-            )
+            self.cfg.write_text("aspects: [{type: overlapping_speech_ratio}]")
             annotate.side_effect = [
                 {"overlapping_speech_ratio": i % 2} for i in range(36)
             ]
             data = self.payload()
-        self.assertEqual(data["aspects"][0]["buckets"][0]["range"]["high"], 0)
+        aspect = data["aspects"][0]
+        self.assertIsNone(aspect["groupLabel"])
+        self.assertEqual(aspect["buckets"][0]["label"], "0–10%")
+        self.assertEqual(aspect["buckets"][-1]["label"], "90–100%")
+        self.assertEqual(
+            sorted(row["ids"][0] for row in data["rows"]), [0] * 18 + [9] * 18
+        )
 
     def test_multiple_quantiles_via_yaml(self):
         self.cfg.write_text(
