@@ -378,7 +378,9 @@ def check_overlap_group(page, output):
     page.goto(output.as_uri())
     expect(page.locator(".headings")).to_have_count(1)
     expect(page.locator("#plots > .plot")).to_have_count(2)
-    expect(page.locator(".plot").last.locator(".size").nth(2)).to_have_text("1")
+    overlap = page.locator(".plot").last
+    expect(overlap.locator("h2")).to_have_text("Overlapping speech")
+    expect(overlap.locator(".size").first).to_have_text("1")
 
 
 def check_entity_group(page, output):
